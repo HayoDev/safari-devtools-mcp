@@ -7,7 +7,7 @@
 import {execFile} from 'node:child_process';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {basename, join} from 'node:path';
+import {join} from 'node:path';
 import {promisify} from 'node:util';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -684,26 +684,6 @@ export class NativeDriver extends BrowserDriver {
       '__drag(__find(arguments[0]), __find(arguments[1]));',
       fromUid,
       toUid,
-    );
-  }
-
-  async uploadFile(uid: string, filePath: string): Promise<void> {
-    const data = await readFile(filePath, 'base64');
-    if (data.length > 30_000_000) {
-      throw new Error('File is too large to upload (limit is about 22 MB).');
-    }
-    await this.input(
-      `var el = __find(arguments[0]);
-      if (el.tagName !== 'INPUT' || el.type !== 'file') throw new Error('Element is not a file input.');
-      var bytes = Uint8Array.from(atob(arguments[2]), function (c) { return c.charCodeAt(0); });
-      var data = new DataTransfer();
-      data.items.add(new File([bytes], arguments[1]));
-      el.files = data.files;
-      el.dispatchEvent(new Event('input', {bubbles: true}));
-      el.dispatchEvent(new Event('change', {bubbles: true}));`,
-      uid,
-      basename(filePath),
-      data,
     );
   }
 

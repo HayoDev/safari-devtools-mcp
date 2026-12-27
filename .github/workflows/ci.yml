@@ -23,10 +23,13 @@ jobs:
 
       - run: npm test
 
-  # The native engine needs Safari 27, so run it locally until runners have it.
-  e2e-webdriver:
+  e2e:
     runs-on: macos-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [native, webdriver]
     steps:
       - uses: actions/checkout@v4
 
@@ -42,4 +45,4 @@ jobs:
 
       - run: npm run test:e2e
         env:
-          SAFARI_E2E: webdriver
+          SAFARI_E2E: ${{ matrix.engine }}

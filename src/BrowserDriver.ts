@@ -7,6 +7,8 @@
  *  - SafariDriver: Selenium WebDriver (older Safari)
  */
 
+import {readFile, stat} from 'node:fs/promises';
+import {basename, extname} from 'node:path';
 import {SNAPSHOT_SCRIPT} from './injected/snapshot.js';
 import type {
   ConsoleLogEntry,
@@ -15,6 +17,36 @@ import type {
   PageInfo,
   SnapshotNode,
 } from './types.js';
+
+/** Largest file handed to the page through a script. */
+export const MAX_SCRIPT_UPLOAD = 20 * 1024 * 1024;
+
+/** Pages often check a file's type, so set it like Safari would. */
+const MIME_TYPES: Record<string, string> = {
+  '.csv': 'text/csv',
+  '.doc': 'application/msword',
+  '.docx':
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.gif': 'image/gif',
+  '.heic': 'image/heic',
+  '.html': 'text/html',
+  '.jpeg': 'image/jpeg',
+  '.jpg': 'image/jpeg',
+  '.json': 'application/json',
+  '.md': 'text/markdown',
+  '.mov': 'video/quicktime',
+  '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
+  '.pdf': 'application/pdf',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.txt': 'text/plain',
+  '.webp': 'image/webp',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.xml': 'text/xml',
+  '.zip': 'application/zip',
+};
 
 export type EngineName = 'native' | 'webdriver';
 
@@ -158,7 +190,6 @@ export abstract class BrowserDriver {
   abstract typeText(text: string, submitKey?: string): Promise<void>;
   abstract pressKey(key: string): Promise<void>;
   abstract dragElement(fromUid: string, toUid: string): Promise<void>;
-  abstract uploadFile(uid: string, filePath: string): Promise<void>;
   abstract handleDialog(accept: boolean, promptText?: string): Promise<void>;
 
   abstract listPages(): Promise<PageInfo[]>;
@@ -388,6 +419,35 @@ export abstract class BrowserDriver {
       uid,
       value ?? null,
       label ?? null,
+    );
+  }
+
+  /**
+   * Gives a file input the file's contents directly. Selecting it by path
+   * can leave the page with a file that Safari may not read.
+   */
+  async uploadFile(uid: string, filePath: string): Promise<void> {
+    const {size} = await stat(filePath);
+    if (size > MAX_SCRIPT_UPLOAD) {
+      throw new Error(
+        `File is too large to upload: the limit is ${MAX_SCRIPT_UPLOAD / 1024 / 1024} MB.`,
+      );
+    }
+    await this.execute(
+      `${FIND_ELEMENT}
+      var el = __find(arguments[0]);
+      if (el.tagName !== 'INPUT' || el.type !== 'file') throw new Error('Element is not a file input.');
+      if (el.disabled) throw new Error('Element is disabled.');
+      var bytes = Uint8Array.from(atob(arguments[3]), function (c) { return c.charCodeAt(0); });
+      var data = new DataTransfer();
+      data.items.add(new File([bytes], arguments[1], {type: arguments[2]}));
+      el.files = data.files;
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+      el.dispatchEvent(new Event('change', {bubbles: true}));`,
+      uid,
+      basename(filePath),
+      MIME_TYPES[extname(filePath).toLowerCase()] ?? '',
+      await readFile(filePath, 'base64'),
     );
   }
 

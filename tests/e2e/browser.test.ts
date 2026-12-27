@@ -41,7 +41,7 @@ fetch('/data.json', {method: 'POST', headers: {'x-test': 'yes'}, body: '{"q":1}'
 <input id="p" type="password" aria-label="Secret">
 <select id="s" aria-label="Pick"><option value="1">One</option><option value="2">Two</option></select>
 <input id="d" type="date" aria-label="Day">
-<input id="f" type="file" aria-label="Upload" onchange="this.files[0].text().then(t => out.textContent = this.files[0].name + ':' + t)">
+<input id="f" type="file" aria-label="Upload" onchange="this.files[0].text().then(t => out.textContent = [this.files[0].name, this.files[0].type, t].join(':'))">
 <button>Send</button></form>
 <p id="out">nothing yet</p>
 <button onclick="out.textContent = 'clicked ' + event.isTrusted">Click me</button>
@@ -268,7 +268,10 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
     const path = join(dir, 'note.txt');
     await writeFile(path, 'hej då');
     await call('upload_file', {uid: await uid('Upload'), filePath: path});
-    await call('wait_for', {text: ['note.txt:hej då'], timeout: 3000});
+    await call('wait_for', {
+      text: ['note.txt:text/plain:hej då'],
+      timeout: 3000,
+    });
   });
 
   it('reports and handles dialogs', async () => {

@@ -11,7 +11,14 @@ import {
   type WebDriver,
   type WebElement,
 } from 'selenium-webdriver';
-import {BrowserDriver, DialogOpenError, PageIds} from './BrowserDriver.js';
+import {stat} from 'node:fs/promises';
+import {
+  BrowserDriver,
+  DialogOpenError,
+  FIND_ELEMENT,
+  MAX_SCRIPT_UPLOAD,
+  PageIds,
+} from './BrowserDriver.js';
 import {CONSOLE_CAPTURE_SCRIPT} from './injected/console.js';
 import {NETWORK_CAPTURE_SCRIPT} from './injected/network.js';
 import type {
@@ -333,8 +340,22 @@ export class SafariDriver extends BrowserDriver {
   }
 
   async uploadFile(uid: string, filePath: string): Promise<void> {
-    const element = await this.find(uid);
-    await element.sendKeys(filePath);
+    if ((await stat(filePath)).size <= MAX_SCRIPT_UPLOAD) {
+      await super.uploadFile(uid, filePath);
+      return;
+    }
+    await (await this.find(uid)).sendKeys(filePath);
+    const readable = await this.execute<boolean>(
+      `${FIND_ELEMENT}
+      var file = __find(arguments[0]).files[0];
+      if (!file) return false;
+      return file.slice(0, 1).arrayBuffer().then(
+        function () { return true; }, function () { return false; });`,
+      uid,
+    );
+    if (!readable) {
+      throw new Error('Safari attached the file, but the page cannot read it.');
+    }
   }
 
   // ---- Right Click ----
