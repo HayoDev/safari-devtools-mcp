@@ -43,9 +43,11 @@ jobs:
 
       - run: npm test
 
+      # Trusted publishing: npm trusts this workflow, so there is no token.
+      # It needs npm 11.5.1 or later, and Node 22 comes with npm 10.
+      - run: npm install -g npm@11
+
       - run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Set version in server.json
         run: |
