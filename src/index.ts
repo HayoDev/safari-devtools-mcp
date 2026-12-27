@@ -7,7 +7,9 @@
 
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import type {BrowserDriver} from './BrowserDriver.js';
+import {Devices} from './devices.js';
 import {createDriver, type EngineOption} from './engine.js';
+import {IosDriver} from './IosDriver.js';
 import {registerPrompts} from './prompts.js';
 import {VERSION} from './version.js';
 import type {ToolDef} from './tools/types.js';
@@ -26,6 +28,7 @@ import {tools as cookieTools} from './tools/cookies.js';
 import {tools as storageTools} from './tools/storage.js';
 import {tools as inputTools} from './tools/input.js';
 import {tools as emulationTools, deviceTools} from './tools/emulation.js';
+import {tools as realDeviceTools} from './tools/devices.js';
 import {tools as iosValidationTools} from './tools/ios-validation.js';
 import {tools as webkitCompatTools} from './tools/webkit-compat.js';
 
@@ -44,6 +47,7 @@ const allTools: ToolDef[] = [
   ...inputTools,
   ...emulationTools,
   ...deviceTools,
+  ...realDeviceTools,
   ...iosValidationTools,
   ...webkitCompatTools,
 ];
@@ -61,11 +65,15 @@ const INSTRUCTIONS = `Controls and inspects a real Safari window. Tools mirror c
 - Read pages with take_snapshot; use take_screenshot only when appearance matters.
 - Element uids stay valid until the element is removed or the page navigates.
 - Pass includeSnapshot: true to input tools when you need the result, instead of calling take_snapshot afterwards. Without it they still report navigation, dialogs, new pages and new console errors.
-- Use fill_form for several fields, and wait_for instead of polling.`;
+- Use fill_form for several fields, and wait_for instead of polling.
+- Use select_device to check the page in real iOS Safari, on a simulator or a physical iPhone or iPad.`;
 
 export function createSafariMcpServer(options: ServerOptions = {}): {
   server: McpServer;
+  /** The Mac session. */
   driver: BrowserDriver;
+  /** All sessions. Close these when the server stops. */
+  devices: Devices<BrowserDriver>;
 } {
   const {slim = false} = options;
 
@@ -84,6 +92,9 @@ export function createSafariMcpServer(options: ServerOptions = {}): {
   );
 
   const driver = options.driver ?? createDriver(options.engine);
+  const devices = new Devices<BrowserDriver>(driver, {
+    create: device => new IosDriver(device),
+  });
 
   // Register guided debugging prompts (skills)
   registerPrompts(server);
@@ -100,13 +111,16 @@ export function createSafariMcpServer(options: ServerOptions = {}): {
       annotations,
       async params => {
         try {
-          return await tool.handler(params, driver);
+          return await devices.run(
+            session => tool.handler(params, session, devices),
+            tool.turn?.(params),
+          );
         } catch (error) {
           return {
             content: [
               {
                 type: 'text' as const,
-                text: `Error: ${error instanceof Error ? error.message : String(error)}`,
+                text: `Error: ${error instanceof Error ? error.message || error.name : String(error)}`,
               },
             ],
             isError: true,
@@ -116,5 +130,5 @@ export function createSafariMcpServer(options: ServerOptions = {}): {
     );
   }
 
-  return {server, driver};
+  return {server, driver, devices};
 }

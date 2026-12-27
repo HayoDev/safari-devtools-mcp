@@ -4,6 +4,7 @@
 
 import type {z, ZodRawShape, ZodObject} from 'zod';
 import type {BrowserDriver} from '../BrowserDriver.js';
+import type {Devices} from '../devices.js';
 
 export interface ToolResult {
   [key: string]: unknown;
@@ -21,10 +22,16 @@ export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
   slimDescription?: string;
   /** The tool only reads, so clients may run it without asking. */
   readOnly?: boolean;
+  /**
+   * How the call queues on iOS. `switch` changes the device, `any` does not
+   * touch the session. By default calls run one at a time.
+   */
+  turn?: (params: z.infer<ZodObject<S>>) => 'share' | 'switch' | 'any';
   schema: S;
   handler: (
     params: z.infer<ZodObject<S>>,
     driver: BrowserDriver,
+    devices: Devices<BrowserDriver>,
   ) => Promise<ToolResult>;
 }
 

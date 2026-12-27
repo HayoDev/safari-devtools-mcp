@@ -9,6 +9,7 @@
 
 import {readFile, stat} from 'node:fs/promises';
 import {basename, extname} from 'node:path';
+import {INPUT_SCRIPT} from './injected/input.js';
 import {SNAPSHOT_SCRIPT} from './injected/snapshot.js';
 import type {
   ConsoleLogEntry,
@@ -211,6 +212,43 @@ export abstract class BrowserDriver {
   /** Evaluate an expression and return its value. */
   async runScript<T = unknown>(expression: string): Promise<T> {
     return this.execute<T>(`return ${expression}`);
+  }
+
+  /** Runs a script that uses the page-side input helpers. */
+  protected async input<T = void>(
+    body: string,
+    ...args: unknown[]
+  ): Promise<T> {
+    return this.execute<T>(`${FIND_ELEMENT}${INPUT_SCRIPT}\n${body}`, ...args);
+  }
+
+  /** Fills an element through page scripts. */
+  protected async fillByScript(uid: string, value: string): Promise<void> {
+    const isSelect = await this.execute<boolean>(
+      `${FIND_ELEMENT}return __find(arguments[0]).tagName === 'SELECT';`,
+      uid,
+    );
+    if (isSelect) {
+      await this.selectOption(uid, value, value);
+      return;
+    }
+    await this.input('__fill(__find(arguments[0]), arguments[1]);', uid, value);
+  }
+
+  /** Sends a key combination as page events. */
+  protected async comboByScript(
+    key: string,
+    modifiers: string[],
+  ): Promise<void> {
+    await this.input('__combo(arguments[0], arguments[1]);', key, modifiers);
+    this.notes.push(
+      'Key combinations are sent as page events. Page handlers see them, but built-in browser shortcuts do not run.',
+    );
+  }
+
+  /** Where to click an element. Fails when it is covered or has no size. */
+  protected async pointOf(uid: string): Promise<{x: number; y: number}> {
+    return this.input('return __point(__find(arguments[0]));', uid);
   }
 
   async evaluateScript(fn: string, uids: string[] = []): Promise<string> {

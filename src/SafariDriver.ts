@@ -35,13 +35,16 @@ export class SafariDriver extends BrowserDriver {
   private driver: WebDriver | null = null;
   private starting: Promise<WebDriver> | null = null;
   private pageIds = new PageIds();
+  private closed = false;
 
   /** @param capabilities extra WebDriver capabilities, such as a device */
   constructor(private readonly capabilities: Record<string, unknown> = {}) {
     super();
   }
 
-  private async ensureDriver(): Promise<WebDriver> {
+  protected async ensureDriver(): Promise<WebDriver> {
+    // A call still running must not open a session nobody will close.
+    if (this.closed) throw new Error('This Safari session was closed.');
     if (this.driver) {
       try {
         await this.driver.getWindowHandle();
@@ -55,7 +58,7 @@ export class SafariDriver extends BrowserDriver {
           }
         }
         // The session is gone: start a new one.
-        await this.close();
+        await this.quit();
       }
     }
     this.starting ??= this.startSession().finally(() => {
@@ -66,20 +69,34 @@ export class SafariDriver extends BrowserDriver {
 
   private async startSession(): Promise<WebDriver> {
     try {
-      const driver = await new Builder()
-        .withCapabilities(
-          new Capabilities({
-            browserName: 'safari',
-            unhandledPromptBehavior: 'ignore',
-            ...this.capabilities,
-          }),
-        )
-        .build();
-      this.driver = driver;
-      return driver;
+      this.driver = await this.buildSession();
     } catch (error) {
-      throw new Error(sessionHelp(error), {cause: error});
+      throw new Error(this.explainSession(error), {cause: error});
     }
+    if (this.closed) {
+      await this.quit();
+      throw new Error('This Safari session was closed.');
+    }
+    return this.driver;
+  }
+
+  /** @param server a running safaridriver. By default one is started. */
+  protected async buildSession(server?: string): Promise<WebDriver> {
+    const builder = new Builder();
+    if (server) builder.usingServer(server);
+    return builder
+      .withCapabilities(
+        new Capabilities({
+          browserName: 'safari',
+          unhandledPromptBehavior: 'ignore',
+          ...this.capabilities,
+        }),
+      )
+      .build();
+  }
+
+  protected explainSession(error: unknown): string {
+    return sessionHelp(error);
   }
 
   async execute<T>(script: string, ...args: unknown[]): Promise<T> {
@@ -87,14 +104,18 @@ export class SafariDriver extends BrowserDriver {
     try {
       return await driver.executeScript<T>(script, ...args);
     } catch (error) {
-      if (error instanceof webdriverError.UnexpectedAlertOpenError) {
-        throw new DialogOpenError((await this.openDialogMessage()) ?? '');
-      }
-      throw error;
+      throw await this.asDialogError(error);
     }
   }
 
-  private async find(uid: string): Promise<WebElement> {
+  /** Turns the driver's error about an open dialog into ours. */
+  protected async asDialogError(error: unknown): Promise<unknown> {
+    return error instanceof webdriverError.UnexpectedAlertOpenError
+      ? new DialogOpenError((await this.openDialogMessage()) ?? '')
+      : error;
+  }
+
+  protected async find(uid: string): Promise<WebElement> {
     const driver = await this.ensureDriver();
     try {
       return await driver.findElement({css: `[data-safari-uid="${uid}"]`});
@@ -465,6 +486,11 @@ export class SafariDriver extends BrowserDriver {
   // ---- Cleanup ----
 
   async close(): Promise<void> {
+    this.closed = true;
+    await this.quit();
+  }
+
+  protected async quit(): Promise<void> {
     const {driver} = this;
     this.driver = null;
     // quit() also stops the safaridriver process Selenium started.

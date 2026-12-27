@@ -34,7 +34,7 @@ function parseArgs(argv: string[]): ServerOptions {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const {server, driver} = createSafariMcpServer(options);
+  const {server, driver, devices} = createSafariMcpServer(options);
   const transport = new StdioServerTransport();
 
   // Graceful shutdown
@@ -43,7 +43,7 @@ async function main() {
     if (closing) return;
     closing = true;
     console.error('Shutting down Safari DevTools MCP Server...');
-    await driver.close();
+    await devices.close();
     process.exit(0);
   };
 
