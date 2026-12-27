@@ -22,3 +22,24 @@ jobs:
       - run: npm run build
 
       - run: npm test
+
+  # The native engine needs Safari 27, so run it locally until runners have it.
+  e2e-webdriver:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - run: npm ci
+
+      - run: sudo safaridriver --enable
+
+      - run: safaridriver --version
+
+      - run: npm run test:e2e
+        env:
+          SAFARI_E2E: webdriver
