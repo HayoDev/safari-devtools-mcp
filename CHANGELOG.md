@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.8.1...safari-devtools-mcp-v1.9.0) (2026-12-27)
+
+
+### 🎉 Features
+
+* run on Safari 27's own automation server ([#46](https://github.com/HayoDev/safari-devtools-mcp/issues/46)) ([054a5ea](https://github.com/HayoDev/safari-devtools-mcp/commit/054a5ea52733ffd1214d1f34f365033146a24c60))
+
 ## [1.8.1](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.8.0...safari-devtools-mcp-v1.8.1) (2026-04-13)
 
 
