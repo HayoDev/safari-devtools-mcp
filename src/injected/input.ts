@@ -1,6 +1,6 @@
 /**
  * Page-side input helpers for the native engine, which has no WebDriver
- * actions. Uses trusted editing commands where Safari offers them.
+ * actions, and for iOS, where WebDriver keys enter no text. Uses trusted editing commands where Safari offers them.
  */
 
 export const INPUT_SCRIPT = `
@@ -105,9 +105,9 @@ function __drag(from, to) {
   __mouse(to, 'mouseup');
 }
 
-function __point(el) {
+function __point(el, block) {
   if (el.disabled) throw new Error('Element is disabled.');
-  el.scrollIntoView({behavior: 'instant', block: 'center', inline: 'center'});
+  el.scrollIntoView({behavior: 'instant', block: block || 'center', inline: block || 'center'});
   var r = el.getClientRects()[0];
   if (!r || !r.width || !r.height) throw new Error('Element has no visible area.');
   var x = Math.min(Math.max(r.x + r.width / 2, 0), innerWidth - 1);
@@ -121,5 +121,204 @@ function __point(el) {
       (typeof hit.className === 'string' && hit.className ? ' class="' + hit.className + '"' : '') + '>.');
   }
   return {x: x, y: y};
+}
+
+// ---- iOS ----
+
+// Not from the visual viewport: after a scroll, Safari can report its old
+// position for a long time.
+function __isScrolled() {
+  return Math.round(scrollX) !== 0 || Math.round(scrollY) !== 0;
+}
+
+// Scrolls as little as possible, or to the top when that shows the element.
+function __aim(el, preferTop) {
+  var before = scrollX + ',' + scrollY;
+  if (preferTop && (scrollX || scrollY)) {
+    var r = el.getBoundingClientRect();
+    if (r.bottom + scrollY < innerHeight && r.right + scrollX < innerWidth) {
+      scrollTo({left: 0, top: 0, behavior: 'instant'});
+    }
+  }
+  function point() {
+    try {
+      return __point(el, 'nearest');
+    } catch (e) {
+      // A fixed bar may cover the edge of the page.
+      return __point(el);
+    }
+  }
+  var p = point();
+  var settled = scrollX + ',' + scrollY === before ? Promise.resolve() : __drawn().then(function () { p = point(); });
+  return settled.then(function () {
+    return {x: Math.round(p.x), y: Math.round(p.y), scrolled: __isScrolled()};
+  });
+}
+
+// The element at a point, looking into shadow roots.
+function __hit(x, y) {
+  var el = document.elementFromPoint(x, y), inner;
+  while (el && el.shadowRoot && (inner = el.shadowRoot.elementFromPoint(x, y)) && inner !== el) el = inner;
+  return el;
+}
+
+function __isFrame(el) {
+  return !!el && /^I?FRAME$/.test(el.tagName);
+}
+
+var __TAP_EVENTS = ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'touchcancel',
+  'mousemove', 'mousedown', 'mouseup', 'click', 'dblclick'];
+
+// Safari's touch handling learns about new listeners and scroll positions when
+// the page is drawn, so wait for that.
+function __drawn() {
+  return new Promise(function (resolve) {
+    setTimeout(resolve, 200);
+    requestAnimationFrame(function () { requestAnimationFrame(resolve); });
+  });
+}
+
+// A tap that takes longer than this is not watched to the end.
+var __TAP_LIMIT = 15000;
+
+// Records what reaches the page. A touch that lands in the wrong place is kept
+// from the page. Returns whether the tap may go to an iframe, where the page
+// sees nothing.
+function __watchTap(x, y) {
+  window.__safariDevToolsTap = {x: x, y: y, touches: 0, missed: 0, click: false, dblclick: false, block: false,
+    until: performance.now() + __TAP_LIMIT};
+  if (!window.__safariDevToolsTapInitialized) {
+    window.__safariDevToolsTapInitialized = true;
+    __TAP_EVENTS.forEach(function (type) {
+      window.addEventListener(type, function (e) {
+        var t = window.__safariDevToolsTap;
+        if (!t || !e.isTrusted) return;
+        var off = Math.abs(e.clientX - t.x) > 5 || Math.abs(e.clientY - t.y) > 5;
+        var isClick = /click$/.test(type);
+        if (!off && isClick) t[type] = true;
+        // Never get in the way of a person once the tap is over.
+        if (e.timeStamp > t.until) return;
+        if (type === 'pointerdown') {
+          t.block = off;
+          if (off) t.missed++;
+          else t.touches++;
+        }
+        // Clicks without detail come from the keyboard.
+        if (t.block || (isClick && e.detail && off)) {
+          e.stopImmediatePropagation();
+          if (e.cancelable) e.preventDefault();
+        }
+      }, {capture: true, passive: false});
+    });
+  }
+  var el = __hit(x, y);
+  // A closed shadow root may hide an iframe.
+  var hidden = !!el && el.tagName.includes('-') && !el.shadowRoot;
+  return __drawn().then(function () {
+    return __isFrame(el) ? 'frame' : hidden ? 'hidden' : 'page';
+  });
+}
+
+// Covers the page, so that a test touch cannot set anything off.
+function __shield() {
+  var root = document.documentElement;
+  var cover = document.createElement('div');
+  cover.style.cssText = 'position:absolute;left:0;top:0;opacity:0;z-index:2147483647;width:' +
+    root.scrollWidth + 'px;height:' + root.scrollHeight + 'px';
+  var state = {landed: null, remove: function () {
+    cover.remove();
+    __TAP_EVENTS.forEach(function (t) { window.removeEventListener(t, swallow, true); });
+  }};
+  function swallow(e) {
+    if (e.type === 'pointerdown') state.landed = {x: e.clientX, y: e.clientY};
+    e.stopImmediatePropagation();
+    if (e.cancelable) e.preventDefault();
+  }
+  __TAP_EVENTS.forEach(function (t) { window.addEventListener(t, swallow, {capture: true, passive: false}); });
+  root.appendChild(cover);
+  // Also when a dialog keeps us from doing it.
+  setTimeout(state.remove, 1500);
+  window.__safariDevToolsShield = state;
+  var target = {x: Math.round(innerWidth / 2), y: Math.round(innerHeight / 2)};
+  return __drawn().then(function () { return target; });
+}
+
+function __touch(el, type, x, y) {
+  var t = new Touch({identifier: 1, target: el, clientX: x, clientY: y, pageX: x + scrollX, pageY: y + scrollY});
+  var on = type === 'touchend' ? [] : [t];
+  return el.dispatchEvent(new TouchEvent(type, {
+    bubbles: true, cancelable: true, composed: true, view: window,
+    touches: on, targetTouches: on, changedTouches: [t]
+  }));
+}
+
+// A finger moving from one element to another. Touch events stay on the first.
+function __touchDrag(from, to) {
+  from.scrollIntoView({behavior: 'instant', block: 'center'});
+  function middle(el) {
+    var r = el.getBoundingClientRect();
+    return {x: r.x + r.width / 2, y: r.y + r.height / 2};
+  }
+  var a = middle(from), b = middle(to);
+  __touch(from, 'touchstart', a.x, a.y);
+  for (var i = 1; i <= 5; i++) {
+    __touch(from, 'touchmove', a.x + (b.x - a.x) * i / 5, a.y + (b.y - a.y) * i / 5);
+  }
+  __touch(from, 'touchend', b.x, b.y);
+}
+
+// What typing would reach.
+function __focusKind() {
+  var el = document.activeElement;
+  while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+  if (__isFrame(el)) return 'frame';
+  return el && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName)) ? 'text' : 'other';
+}
+
+// The events of a tap, in the order Safari sends them.
+function __scriptTap(x, y, twice) {
+  var el = __hit(x, y);
+  if (!el) throw new Error('There is nothing at these coordinates.');
+  if (__isFrame(el)) {
+    throw new Error('An iframe cannot be tapped on a scrolled page. Open the address of the iframe with navigate_page instead.');
+  }
+  var at = {clientX: x, clientY: y};
+  var finger = Object.assign({pointerType: 'touch', pointerId: 1, isPrimary: true}, at);
+  for (var n = 1; n <= (twice ? 2 : 1); n++) {
+    __mouse(el, 'pointerdown', Object.assign({buttons: 1}, finger));
+    var proceed = __touch(el, 'touchstart', x, y);
+    __mouse(el, 'pointerup', finger);
+    proceed = __touch(el, 'touchend', x, y) && proceed;
+    if (!proceed) continue;
+    __mouse(el, 'mousemove', at);
+    if (__mouse(el, 'mousedown', Object.assign({detail: n, buttons: 1}, at))) {
+      var focus = el.closest('input,textarea,select,button,a[href],[tabindex],[contenteditable]');
+      if (focus) focus.focus({preventScroll: true});
+      else if (document.activeElement) document.activeElement.blur();
+    }
+    __mouse(el, 'mouseup', Object.assign({detail: n}, at));
+    __mouse(el, 'click', Object.assign({detail: n}, at));
+    if (n === 2) __mouse(el, 'dblclick', Object.assign({detail: 2}, at));
+  }
+}
+
+// Presses a key that edits text. Returns false when there is nothing to edit.
+function __edit(key) {
+  var el = document.activeElement;
+  if (!el) return false;
+  var area = el.tagName === 'TEXTAREA', rich = el.isContentEditable;
+  var field = el.tagName === 'INPUT' && !/^(button|submit|reset|image|checkbox|radio|range|color|file)$/.test(el.type);
+  if (!area && !rich && !field) return false;
+  var command = {Backspace: 'delete', Delete: 'forwardDelete', Space: 'insertText',
+    Enter: area ? 'insertLineBreak' : rich ? 'insertParagraph' : null}[key];
+  var moves = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'left', End: 'right'};
+  if (!command && (!moves[key] || (field && /^Arrow(Up|Down)$/.test(key)))) return false;
+  var init = {key: key === 'Space' ? ' ' : key, code: key, bubbles: true, cancelable: true, composed: true};
+  if (el.dispatchEvent(new KeyboardEvent('keydown', init))) {
+    if (command) document.execCommand(command, false, key === 'Space' ? ' ' : undefined);
+    else getSelection().modify('move', moves[key], /^Arrow(Up|Down)$/.test(key) ? 'line' : key.indexOf('Arrow') ? 'lineboundary' : 'character');
+  }
+  el.dispatchEvent(new KeyboardEvent('keyup', init));
+  return true;
 }
 `;

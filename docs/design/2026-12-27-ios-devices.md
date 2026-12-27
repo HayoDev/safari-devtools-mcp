@@ -1,0 +1,107 @@
+# 1.10: real iPhone and iPad Safari
+
+Status: built, tested on simulators. Not yet tried on a physical device.
+
+## Why
+
+People who build for the web need to check iPhone Safari, and Apple's MCP server
+only drives Safari on the Mac. Our device emulation resizes Mac Safari, which is
+not the same browser. The goal is one set of Chrome-style tools for Mac Safari,
+the iOS Simulator and a real iPhone or iPad.
+
+## Goals
+
+- An agent can find a problem on the Mac and check it on an iPhone in the same
+  session.
+- Taps and typing work, and a tap that did not land is never reported as done.
+- Mac behavior does not change for anyone who does not use a device.
+
+Not in 1.10: native apps, Settings, rotation, several iOS devices at once,
+console messages logged while a page loads.
+
+## Approaches
+
+1. **A `select_device` tool that switches the session (chosen).** One extra tool
+   definition. Mac and iPhone are available together.
+2. A `--device` startup option. Simpler, but using Mac and iPhone together needs
+   two servers and doubles the 28 KB of tool definitions.
+
+## Design
+
+### `select_device`
+
+- Without arguments: lists the Mac, simulators, and paired iPhones and iPads.
+- `device`: a name or UDID, or `mac` to go back. An unknown or ambiguous name
+  fails and lists the matches.
+- Boots a simulator that is shut down. When the server exits, it shuts down
+  only simulators it booted.
+- Devices are listed with `xcrun simctl` and `xcrun devicectl`, which need Xcode.
+  Without Xcode, an exact name or UDID is passed straight to `safaridriver`.
+
+### Code
+
+- `src/devices.ts`: lists devices and holds the current driver. `src/index.ts`
+  asks it for the driver on each call instead of keeping one.
+- `src/IosDriver.ts`: extends `SafariDriver` and replaces input.
+- The Mac session stays open while a device is selected, so its tabs survive.
+  Choosing another device closes the previous device's session.
+- On iOS, and while the device changes, tool calls run one at a time. On the Mac
+  they may overlap, as before.
+- Script input moves from `NativeDriver` to a place both engines can use.
+
+### Input on iOS
+
+- **Tap:** touch, release at once, then check what the page saw. Try again only
+  if it saw nothing, up to three times. After that, send the events of a tap by
+  script and say so.
+- **Misplaced touches** are kept from the page, so they cannot press something
+  else.
+- **Scrolled pages:** some versions subtract the scroll position twice. Once per
+  session, a touch on an invisible cover finds out. If the device cannot aim,
+  scroll to the top when the element fits there, and otherwise tap by script.
+- **Separate taps** are at least 400 ms apart, or iOS makes a double tap of them
+  and clicks the first element again.
+- **Iframes:** the page cannot see the tap, so tap once and say so.
+- **Typing, filling and editing keys:** scripts, shared with the native engine.
+- **Hover, right-click, resizing and device emulation:** fail and say why.
+
+### Errors that need good advice
+
+- The device is held by another session. It may be a live one, so do not break
+  it. Say how to free it.
+- Web Inspector or Remote Automation is off, or the phone is locked.
+- `localhost` on a physical device means the phone itself. Suggest the Mac's
+  network address.
+
+## What was measured
+
+iPhone 17 simulator, iOS 26.5, Safari 27 on the Mac, throwaway code.
+
+| Observation                                                                   | Consequence                                           |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------- |
+| The touch release is held back until the next command, so no click fires      | Release right after each tap                          |
+| Right after a page load, 4 of 15 taps vanished without any page event         | Retry when the page saw nothing: 25 of 25, no doubles |
+| `sendKeys` fires `keydown` but enters no text                                 | Type through scripts                                  |
+| With the tap and typing fixes, all 15 suite tests enabled for iOS passed      | The shared tools work as they are                     |
+| On a scrolled page, touches land off by the scroll position, or not at all    | Detect it, then send taps by script                   |
+| Right after a scroll or a new listener, touches use the old state             | Wait until the page is drawn                          |
+| A second tap within about 350 ms clicks the first element again               | Keep separate taps apart                              |
+| `visualViewport` can report the old scroll position for a long time           | Use `scrollX` and `scrollY`                           |
+| On a busy page the driver holds the touch back until the page answers         | Watch until the tap is over, not for a fixed time     |
+| On a busy Mac, pairing fails now and then, and new tabs are not ready at once | Try once more; wait for the tab                       |
+| `beforeunload` does not fire on iOS                                           | Notice slow navigations with the Navigation API       |
+| Two simulators worked at the same time in separate servers                    | Suites can run in parallel                            |
+| A Mac session worked next to a simulator session (8 of 8 rounds)              | Both can stay open                                    |
+| A killed session leaves Safari paired until Safari restarts on the simulator  | Explain it in the error                               |
+| Booting a simulator took about 3.5 s, starting a session about 2 s            | Boot automatically                                    |
+
+Nothing was tried on a physical device yet. On iOS versions without the
+Navigation API, a click that leads to a slow page may return before it loads.
+
+## Verification
+
+- Unit tests for parsing device lists, matching names, and switching.
+- The end-to-end suite on a simulator, with a repeated tap test on fresh pages.
+- The native end-to-end suite, to show the Mac is unchanged.
+- A manual pass on a physical iPhone before release. If it fails or cannot be
+  done, 1.10 ships as simulator-only and says so.

@@ -2,7 +2,7 @@
  * End-to-end tests against real Safari. Opt in with
  *   SAFARI_E2E=native    npm run test:e2e
  *   SAFARI_E2E=webdriver npm run test:e2e
- * SAFARI_E2E_CAPS adds WebDriver capabilities as JSON, e.g. a simulator.
+ * SAFARI_E2E_DEVICE="iPhone 17" runs them on an iOS device or simulator.
  */
 
 import {after, before, describe, it} from 'node:test';
@@ -14,15 +14,15 @@ import {join} from 'node:path';
 import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {InMemoryTransport} from '@modelcontextprotocol/sdk/inMemory.js';
 import {CallToolResultSchema} from '@modelcontextprotocol/sdk/types.js';
+import type {Devices} from '../../src/devices.js';
 import type {BrowserDriver} from '../../src/BrowserDriver.js';
-import {createDriver, parseEngine} from '../../src/engine.js';
+import {parseEngine} from '../../src/engine.js';
 import {createSafariMcpServer} from '../../src/index.js';
-import {SafariDriver} from '../../src/SafariDriver.js';
 
 const engine = process.env.SAFARI_E2E;
-const native = engine === 'native';
-const caps = process.env.SAFARI_E2E_CAPS;
-const mobile = !!caps;
+const device = process.env.SAFARI_E2E_DEVICE;
+const mobile = !!device;
+const native = engine === 'native' && !mobile;
 
 const PAGE = `<!doctype html><html><head><title>Fixture</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -60,10 +60,22 @@ fetch('/data.json', {method: 'POST', headers: {'x-test': 'yes'}, body: '{"q":1}'
 <div style="height:3000px"></div><p>The end</p>
 </body></html>`;
 
-describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
+/** Counts taps, and is as wide as a desktop page when zoomed out. */
+const TAPS = (
+  viewport: string,
+) => `<!doctype html><title>Taps</title>${viewport}
+<body style="margin:0"><button id="b" style="margin:60px;width:200px;height:60px" onclick="window.n=(window.n||0)+1">Tap me</button><br>
+<div id="t" role="button" aria-label="Touch only" style="margin:60px;width:200px;height:60px;background:#ccc">touch</div>
+<iframe id="fr" title="Frame" style="width:300px;height:100px" srcdoc="<button style='width:200px;height:60px' onclick='parent.framed=(parent.framed||0)+1'>In</button>"></iframe>
+<x-frame id="xf" role="group" aria-label="Wrapped" style="display:block;width:300px;height:100px"></x-frame>
+<textarea id="ta" aria-label="Notes"></textarea><input id="nx" aria-label="Next">
+<script>xf.attachShadow({mode: 'open'}).innerHTML = '<iframe style="width:300px;height:100px;border:0" srcdoc="<button style=width:300px;height:90px onclick=top.wrapped=(top.wrapped||0)+1>In</button>"></iframe>';
+t.addEventListener('touchstart', e => { e.preventDefault(); window.k=(window.k||0)+1 }, {passive: false});</script>`;
+
+describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
   let http: Server;
   let base: string;
-  let driver: BrowserDriver;
+  let devices: Devices<BrowserDriver>;
   let client: Client;
   let dir: string;
 
@@ -108,6 +120,18 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
         res.end(
           req.url === '/' ? PAGE : '<title>Second</title><h1>Second page</h1>',
         );
+      } else if (req.url === '/slow') {
+        res.setHeader('content-type', 'text/html');
+        setTimeout(() => res.end('<title>Slow</title>'), 700);
+      } else if (req.url === '/taps' || req.url === '/wide') {
+        res.setHeader('content-type', 'text/html');
+        res.end(
+          TAPS(
+            req.url === '/wide'
+              ? ''
+              : '<meta name="viewport" content="width=device-width">',
+          ),
+        );
       } else if (req.url === '/favicon.ico') {
         res.statusCode = 204;
         res.end();
@@ -124,18 +148,18 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
     base = `http://127.0.0.1:${address.port}`;
     dir = await mkdtemp(join(tmpdir(), 'safari-e2e-'));
 
-    driver = caps
-      ? new SafariDriver(JSON.parse(caps))
-      : createDriver(parseEngine(engine));
-    const {server} = createSafariMcpServer({driver});
+    const created = createSafariMcpServer({engine: parseEngine(engine)});
+    const {server} = created;
+    devices = created.devices;
     const [a, b] = InMemoryTransport.createLinkedPair();
     client = new Client({name: 'e2e', version: '1'});
     await Promise.all([server.connect(a), client.connect(b)]);
+    if (device) await call('select_device', {device});
     await open();
   });
 
   after(async () => {
-    await driver?.close();
+    await devices?.close();
     http?.close();
     http?.closeAllConnections();
     if (dir) await rm(dir, {recursive: true, force: true});
@@ -213,7 +237,7 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
     );
   });
 
-  it('fills checkboxes and dates', {skip: !native}, async () => {
+  it('fills checkboxes and dates', {skip: !native && !mobile}, async () => {
     await call('fill', {uid: await uid('Agree'), value: 'true'});
     await call('fill', {uid: await uid('Day'), value: '2026-12-27'});
     assert.match(await js('() => [c.checked, d.value]'), /true,"2026-12-27"/);
@@ -226,7 +250,7 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
     assert.match(await out(), /submitted Enter it/);
     await call('press_key', {key: 'Meta+A'});
     await call('press_key', {key: 'Backspace'});
-    if (!mobile) assert.match(await js('() => n.value'), /""/);
+    assert.match(await js('() => n.value'), /""/);
   });
 
   it('clicks with trusted events and reports errors', async () => {
@@ -238,11 +262,11 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
       /1 new console error/,
     );
     await call('click', {uid: await uid('Double me'), dblClick: true});
-    if (!mobile) assert.match(await out(), /double/);
+    assert.match(await out(), /double/);
     assert.match(await fails('click', {uid: 'e99999'}), /Take a new snapshot/);
   });
 
-  it('refuses covered elements', {skip: !native}, async () => {
+  it('refuses covered elements', {skip: !native && !mobile}, async () => {
     const started = Date.now();
     const message = await fails('click', {uid: await uid('Covered')});
     assert.match(message, /covered by <div id="cover">/);
@@ -264,7 +288,7 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
     }
   });
 
-  it('uploads a file', {skip: mobile}, async () => {
+  it('uploads a file', async () => {
     const path = join(dir, 'note.txt');
     await writeFile(path, 'hej då');
     await call('upload_file', {uid: await uid('Upload'), filePath: path});
@@ -295,6 +319,21 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
     assert.match(await call('navigate_page', {type: 'back'}), /"Fixture"/);
     assert.match(await call('navigate_page', {type: 'forward'}), /"Second"/);
     assert.match(await call('navigate_page', {type: 'reload'}), /Reloaded/);
+  });
+
+  it('waits for slow links, but not for ones the page handles', async () => {
+    await open();
+    await js(`() => { document.querySelector('a').href = '/slow'; }`);
+    const link = {uid: await uid('Second page')};
+    assert.match(await call('click', link), /Page is now .*\/slow/);
+
+    await open();
+    await js(`() => { document.querySelector('a').onclick = e => {
+      e.preventDefault(); history.pushState({}, '', '/app'); }; }`);
+    const started = Date.now();
+    const app = {uid: await uid('Second page')};
+    assert.match(await call('click', app), /Page is now .*\/app/);
+    assert.ok(Date.now() - started < 3000);
   });
 
   it('manages pages', async () => {
@@ -345,7 +384,7 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
     } else {
       assert.match(
         await fails('take_screenshot', {fullPage: true}),
-        /Safari 27/,
+        mobile ? /not available on iOS/ : /Safari 27/,
       );
     }
   });
@@ -411,5 +450,207 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
     assert.ok(Date.now() - started < 10000);
     await open();
     assert.match(await js('() => document.title'), /Fixture/);
+  });
+
+  describe('on iOS', {skip: !mobile}, () => {
+    it('runs on the device', async () => {
+      assert.match(await js('() => navigator.maxTouchPoints'), /[1-9]/);
+      assert.match(await call('select_device'), /\* (?!Mac Safari)/);
+    });
+
+    it('taps exactly once, even right after loading', async () => {
+      const counts: string[] = [];
+      for (let i = 0; i < 20; i++) {
+        await call('navigate_page', {url: `${base}/taps`});
+        await call('click', {uid: await uid('Tap me')});
+        counts.push(/\n(.*)\n```/.exec(await js('() => window.n'))?.[1] ?? '');
+      }
+      assert.deepStrictEqual(counts, Array(20).fill('1'));
+    });
+
+    it('hits elements on zoomed out and scrolled pages', async () => {
+      await call('navigate_page', {url: `${base}/wide`});
+      await call('click', {uid: await uid('Tap me')});
+      await call('click_at', {x: 160, y: 90});
+      assert.match(await js('() => window.n'), /\n2\n/);
+      await js('() => { document.body.style.paddingTop = "3000px"; }');
+      await call('click', {uid: await uid('Tap me')});
+      assert.match(await js('() => [window.n, scrollY > 500]'), /3,true/);
+    });
+
+    it('taps, double taps and focuses on scrolled pages', async () => {
+      await open();
+      await js(`() => { document.body.style.paddingTop = '2500px';
+        window.stray = 0; addEventListener('click', e => { if (!e.target.closest('button,input')) stray++; }, true); }`);
+      const clicked = await call('click', {uid: await uid('Click me')});
+      assert.match(await out(), /clicked (true|false)/);
+      if (/clicked false/.test(await out())) assert.match(clicked, /by script/);
+      await call('click', {uid: await uid('Double me'), dblClick: true});
+      assert.match(await out(), /double/);
+      await call('click', {uid: await uid('Name')});
+      await call('type_text', {text: 'far', submitKey: 'Enter'});
+      assert.match(await out(), /submitted far/);
+      assert.match(await js('() => stray'), /\n0\n/);
+      assert.match(
+        await call('click', {uid: await uid('Second page')}),
+        /Page is now .*\/second/,
+      );
+    });
+
+    it('notices scrolling when the visual viewport lags behind', async () => {
+      await open();
+      await js(`() => { document.body.style.paddingTop = '2500px';
+        Object.defineProperty(visualViewport, 'pageTop', {get: () => 0}); }`);
+      await call('click', {uid: await uid('Click me')});
+      assert.match(await out(), /clicked/);
+    });
+
+    it('ignores an impossible viewport offset', async () => {
+      await open();
+      await js(`() => { for (const name of ['pageTop', 'offsetTop']) {
+        Object.defineProperty(visualViewport, name, {get: () => 100}); } }`);
+      await call('click', {uid: await uid('Click me')});
+      assert.match(await out(), /clicked true/);
+    });
+
+    it('taps for real when the element fits on the first screen', async () => {
+      await open();
+      await js('() => { scrollTo(0, 200); }');
+      await call('click', {uid: await uid('Name')});
+      await js('() => { scrollTo(0, 100); }');
+      await call('click', {uid: await uid('Click me')});
+      assert.match(await out(), /clicked true/);
+    });
+
+    it('keeps quick taps on different elements apart', async () => {
+      await open();
+      const first = await uid('Click me');
+      const second = await uid('Break me');
+      await call('click', {uid: first});
+      assert.match(await call('click', {uid: second}), /1 new console error/);
+      await js('() => { out.textContent = "reset"; }');
+      await call('click', {uid: first});
+      assert.match(await out(), /clicked true/);
+    });
+
+    it('does not repeat a tap the page handled itself', async () => {
+      await call('navigate_page', {url: `${base}/taps`});
+      await call('click', {uid: await uid('Touch only')});
+      assert.match(await js('() => window.k'), /\n1\n/);
+    });
+
+    it('taps an iframe once and says it is not confirmed', async () => {
+      await call('navigate_page', {url: `${base}/taps`});
+      await call('wait_for', {
+        predicate:
+          'document.getElementById("fr").contentDocument.body.children.length',
+      });
+      assert.match(
+        await call('click', {uid: await uid('Frame')}),
+        /could not be confirmed/,
+      );
+      // Safari may drop a tap, which nobody can see here. Never two.
+      assert.match(await js('() => window.framed || 1'), /\n1\n/);
+    });
+
+    it('taps an iframe inside a component once', async () => {
+      await call('navigate_page', {url: `${base}/taps`});
+      await call('wait_for', {
+        predicate:
+          'xf.shadowRoot.querySelector("iframe").contentDocument.querySelector("button")',
+      });
+      await js(
+        '() => { scrollTo(0, 0); xf.style.cssText += ";position:absolute;top:0;left:0;z-index:9"; }',
+      );
+      assert.match(
+        await call('click_at', {x: 100, y: 50}),
+        /could not be confirmed/,
+      );
+      assert.match(await js('() => window.wrapped || 1'), /\n1\n/);
+      await js(
+        '() => { xf.shadowRoot.querySelector("iframe").contentDocument.querySelector("button").focus(); }',
+      );
+      assert.match(await fails('type_text', {text: 'x'}), /inside an iframe/);
+    });
+
+    it('taps a busy page once', async () => {
+      await call('navigate_page', {url: `${base}/taps`});
+      const target = {uid: await uid('Tap me')};
+      // Blocks the page while the tap arrives.
+      await js(`() => { addEventListener('pointerdown', () => {
+        const end = performance.now() + 2500; while (performance.now() < end); }, {capture: true, once: true});
+        setTimeout(() => { const end = performance.now() + 2000; while (performance.now() < end); }, 120); }`);
+      await call('click', target);
+      await call('wait_for', {predicate: 'window.n > 0', timeout: 3000});
+      await js('() => new Promise(r => setTimeout(r, 1000))');
+      assert.match(await js('() => window.n'), /\n1\n/);
+    });
+
+    it('keeps parallel calls apart', async () => {
+      await call('navigate_page', {url: `${base}/taps`});
+      const button = {uid: await uid('Tap me')};
+      const touch = {uid: await uid('Touch only')};
+      await Promise.all([
+        call('click', button),
+        call('click', touch),
+        call('click', button),
+      ]);
+      assert.match(await js('() => [window.n, window.k]'), /\[2,1\]/);
+    });
+
+    it('keeps a dialog open while switching away and back', async () => {
+      await open();
+      await call('click', {uid: await uid('Ask me')});
+      await call('select_device', {device: 'mac'});
+      assert.match(
+        await call('select_device', {device: device ?? ''}),
+        /is selected\. A dialog is open: "Your name\?"/,
+      );
+      await call('handle_dialog', {action: 'accept', promptText: 'Bo'});
+      assert.match(await out(), /answer Bo/);
+    });
+
+    it('drags', async () => {
+      await open();
+      await js(
+        `() => { window.moves = 0; addEventListener('touchmove', () => moves++); }`,
+      );
+      await call('drag', {
+        from_uid: await uid('Drag me'),
+        to_uid: await uid('Drop here'),
+      });
+      assert.match(await out(), /dropped payload/);
+      assert.match(await js('() => moves'), /\n5\n/);
+    });
+
+    it('presses keys', async () => {
+      await call('navigate_page', {url: `${base}/taps`});
+      await call('click', {uid: await uid('Notes')});
+      await call('type_text', {text: 'ab', submitKey: 'Enter'});
+      for (const key of ['c', 'x', 'Backspace', 'ArrowLeft', 'd']) {
+        await call('press_key', {key});
+      }
+      assert.match(await js('() => ta.value'), /"ab\\ndc"/);
+      await call('press_key', {key: 'Tab'});
+      assert.match(await js('() => document.activeElement.id'), /"nx"/);
+    });
+
+    it('says what iOS cannot do', async () => {
+      const target = {uid: await uid('Tap me')};
+      assert.match(await fails('hover', target), /no hover/);
+      assert.match(await fails('right_click', target), /no right-click/);
+      for (const tool of ['resize_page', 'set_device_emulation']) {
+        assert.match(await fails(tool, {width: 400, height: 700}), /is fixed/);
+      }
+    });
+
+    it('switches to the Mac and back', async () => {
+      await call('navigate_page', {url: `${base}/taps`});
+      await call('select_device', {device: 'mac'});
+      await open();
+      assert.match(await js('() => navigator.maxTouchPoints'), /\n0\n/);
+      await call('select_device', {device: device ?? ''});
+      assert.match(await js('() => document.title'), /Taps/);
+    });
   });
 });

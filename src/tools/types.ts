@@ -4,6 +4,7 @@
 
 import type {z, ZodRawShape, ZodObject} from 'zod';
 import type {BrowserDriver} from '../BrowserDriver.js';
+import type {Devices} from '../devices.js';
 
 export interface ToolResult {
   [key: string]: unknown;
@@ -21,10 +22,13 @@ export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
   slimDescription?: string;
   /** The tool only reads, so clients may run it without asking. */
   readOnly?: boolean;
+  /** The tool changes the device, so no other call may overlap with it. */
+  exclusive?: boolean;
   schema: S;
   handler: (
     params: z.infer<ZodObject<S>>,
     driver: BrowserDriver,
+    devices: Devices<BrowserDriver>,
   ) => Promise<ToolResult>;
 }
 

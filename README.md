@@ -20,6 +20,7 @@ Safari 27 includes [its own MCP server](https://webkit.org/blog/18136/introducin
 - **Chrome-compatible tools**: `take_snapshot`, `click`, `fill_form`, `list_network_requests` and the rest work like their Chrome namesakes
 - **Tools Apple's server does not have**: cookies, localStorage and sessionStorage, computed styles, `wait_for`, file upload, drag and drop, element screenshots, light/dark emulation
 - **Fewer steps for the agent**: input tools report navigation, dialogs, new pages and new console errors, and can return a fresh snapshot in the same call
+- **Real iPhone and iPad Safari**: the same tools on a simulator or a physical device, and back to the Mac, in one session
 - **iOS and WebKit checks**: viewport, safe areas, home screen readiness and CSS support
 - **Support for older Safari**: Safari 26 and earlier use a built-in WebDriver engine
 
@@ -197,6 +198,24 @@ Use `--slim` to reduce token usage with shorter tool descriptions. Useful when w
 
 The right one is picked automatically. To choose yourself, add `--engine native` or `--engine webdriver` to `args`.
 
+## iPhone and iPad
+
+Ask your agent to check the page on an iPhone, or name a device:
+
+> Open localhost:3000 on the iPhone 17 simulator and check that the menu opens.
+
+The agent uses `select_device` to list devices and switch between them. Mac Safari keeps its tabs in the meantime.
+
+- **Simulators** need [Xcode](https://developer.apple.com/xcode/) with an iOS simulator installed. They are started when needed.
+- **Physical devices** must be paired with this Mac, connected and unlocked. On the device, open Settings > Apps > Safari > Advanced and turn on **Web Inspector** and **Remote Automation**. `localhost` is the device itself there, so use your Mac's network address. Support for physical devices is new and has only been tested on simulators so far.
+
+What is different on iOS:
+
+- There is no hover, right-click, resizing or full-page screenshot.
+- Console messages and requests from before the page finished loading are not recorded.
+- On a scrolled page, some iOS versions put real taps in the wrong place. The server detects this and sends the tap by script instead, and says so. Popups do not open that way.
+- Drags are sent by script, and typing inside an iframe is not possible.
+
 ## Prompts (skills)
 
 The server exposes guided debugging workflows as MCP prompts. Clients that support prompts (e.g. Claude Desktop, Claude Code) can invoke them by name:
@@ -208,7 +227,7 @@ The server exposes guided debugging workflows as MCP prompts. Clients that suppo
 | `safari-specific-debugging` | Debug WebKit quirks — CSS prefixes, JS feature gaps, ITP/CORS issues             |
 | `performance-debugging`     | Performance analysis — Navigation Timing, Core Web Vitals, resource waterfall    |
 
-## Tools (49)
+## Tools (50)
 
 ### Debugging
 
@@ -288,6 +307,12 @@ The server exposes guided debugging workflows as MCP prompts. Clients that suppo
 
 Input tools accept `includeSnapshot: true` to return the updated page in the same call.
 
+### Devices
+
+| Tool            | Description                                                           |
+| --------------- | --------------------------------------------------------------------- |
+| `select_device` | List iPhones, iPads and simulators, or switch to one or back to `mac` |
+
 ### Emulation
 
 | Tool                     | Description                                                             |
@@ -297,7 +322,7 @@ Input tools accept `includeSnapshot: true` to return the updated page in the sam
 | `set_device_emulation`   | Give the page an iPhone or iPad size, pixel ratio, touch and user agent |
 | `reset_device_emulation` | Undo device emulation                                                   |
 
-Device emulation resizes Safari on the Mac. It does not run iOS Safari.
+Device emulation resizes Safari on the Mac. For real iOS Safari, use `select_device`.
 
 ### iOS Safari validation
 

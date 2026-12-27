@@ -19,8 +19,8 @@ import {
   PageIds,
   sleep,
 } from '../BrowserDriver.js';
-import {INPUT_SCRIPT} from '../injected/input.js';
 import {NETWORK_CAPTURE_SCRIPT} from '../injected/network.js';
+import {parseKey} from '../keys.js';
 import type {
   ConsoleLogEntry,
   CookieEntry,
@@ -49,37 +49,6 @@ const SETUP_HELP =
   'To use the older engine instead, start this server with --engine webdriver.';
 
 const MAX_CONSOLE_ENTRIES = 1000;
-
-/** Named keys Safari's server presses as keys rather than typing. */
-const KEY_NAMES: Record<string, string> = {
-  enter: 'Enter',
-  return: 'Enter',
-  tab: 'Tab',
-  escape: 'Escape',
-  esc: 'Escape',
-  backspace: 'Backspace',
-  delete: 'Delete',
-  arrowup: 'ArrowUp',
-  arrowdown: 'ArrowDown',
-  arrowleft: 'ArrowLeft',
-  arrowright: 'ArrowRight',
-  home: 'Home',
-  end: 'End',
-  pageup: 'PageUp',
-  pagedown: 'PageDown',
-  space: 'Space',
-};
-
-const MODIFIERS: Record<string, string> = {
-  control: 'ctrl',
-  ctrl: 'ctrl',
-  shift: 'shift',
-  alt: 'alt',
-  option: 'alt',
-  meta: 'meta',
-  command: 'meta',
-  cmd: 'meta',
-};
 
 interface Interaction {
   type: 'click' | 'hover' | 'keyPress';
@@ -341,10 +310,6 @@ export class NativeDriver extends BrowserDriver {
       ),
     );
     return JSON.parse(text);
-  }
-
-  private async input(body: string, ...args: unknown[]): Promise<void> {
-    await this.execute(`${FIND_ELEMENT}${INPUT_SCRIPT}\n${body}`, ...args);
   }
 
   // ---- Navigation ----
@@ -624,13 +589,6 @@ export class NativeDriver extends BrowserDriver {
     }
   }
 
-  private async pointOf(uid: string): Promise<{x: number; y: number}> {
-    return this.execute<{x: number; y: number}>(
-      `${FIND_ELEMENT}${INPUT_SCRIPT}\nreturn __point(__find(arguments[0]));`,
-      uid,
-    );
-  }
-
   async clickElement(uid: string, dblClick?: boolean): Promise<void> {
     const {x, y} = await this.pointOf(uid);
     await this.clickAtCoordinates(x, y, dblClick);
@@ -663,15 +621,7 @@ export class NativeDriver extends BrowserDriver {
   }
 
   async fillElement(uid: string, value: string): Promise<void> {
-    const isSelect = await this.execute<boolean>(
-      `${FIND_ELEMENT}return __find(arguments[0]).tagName === 'SELECT';`,
-      uid,
-    );
-    if (isSelect) {
-      await this.selectOption(uid, value, value);
-      return;
-    }
-    await this.input('__fill(__find(arguments[0]), arguments[1]);', uid, value);
+    await this.fillByScript(uid, value);
   }
 
   async typeText(text: string, submitKey?: string): Promise<void> {
@@ -679,34 +629,13 @@ export class NativeDriver extends BrowserDriver {
     if (submitKey) await this.pressKey(submitKey);
   }
 
-  async pressKey(key: string): Promise<void> {
-    const parts = key === '+' ? ['+'] : key.split('+');
-    const main = parts.pop() ?? '';
-    const modifiers = parts.map(p => {
-      const modifier = MODIFIERS[p.toLowerCase()];
-      if (!modifier) throw new Error(`Unknown modifier "${p}".`);
-      return modifier;
-    });
-    const name = KEY_NAMES[main.toLowerCase()];
-    if (!name && Array.from(main).length !== 1) {
-      throw new Error(
-        `Unsupported key "${main}". Use a single character or one of: ${Object.values(KEY_NAMES).join(', ')}.`,
-      );
-    }
-    const resolved = name ?? main;
-
+  async pressKey(input: string): Promise<void> {
+    const {key, modifiers} = parseKey(input);
     if (modifiers.length > 0) {
-      await this.input(
-        '__combo(arguments[0], arguments[1]);',
-        resolved,
-        modifiers,
-      );
-      this.notes.push(
-        'Key combinations are sent as page events. Page handlers see them, but built-in browser shortcuts do not run.',
-      );
+      await this.comboByScript(key, modifiers);
       return;
     }
-    await this.interact({type: 'keyPress', value: resolved});
+    await this.interact({type: 'keyPress', value: key});
   }
 
   async dragElement(fromUid: string, toUid: string): Promise<void> {
