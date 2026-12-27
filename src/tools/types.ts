@@ -3,7 +3,7 @@
  */
 
 import type {z, ZodRawShape, ZodObject} from 'zod';
-import type {SafariDriver} from '../SafariDriver.js';
+import type {BrowserDriver} from '../BrowserDriver.js';
 
 export interface ToolResult {
   [key: string]: unknown;
@@ -19,10 +19,12 @@ export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
   description: string;
   /** Shorter description used when the server runs in `--slim` mode. */
   slimDescription?: string;
+  /** The tool only reads, so clients may run it without asking. */
+  readOnly?: boolean;
   schema: S;
   handler: (
     params: z.infer<ZodObject<S>>,
-    driver: SafariDriver,
+    driver: BrowserDriver,
   ) => Promise<ToolResult>;
 }
 

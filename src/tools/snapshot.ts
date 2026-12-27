@@ -5,7 +5,7 @@
 
 import {z} from 'zod';
 import {writeFile} from 'fs/promises';
-import {formatSnapshot} from '../formatters/SnapshotFormatter.js';
+import {limitSnapshot, snapshotText, text} from './respond.js';
 import {defineTool} from './types.js';
 
 export const tools = [
@@ -19,7 +19,7 @@ export const tools = [
         .boolean()
         .optional()
         .describe(
-          'Whether to include all possible information (tag names, attributes). Default is true.',
+          'Whether to include every element with tag names and attributes. Much longer. Default is false.',
         ),
       filePath: z
         .string()
@@ -29,30 +29,18 @@ export const tools = [
         ),
     },
     handler: async (params, driver) => {
-      const verbose = params.verbose !== false; // default true
-      const tree = await driver.takeSnapshot(verbose);
-      const text = formatSnapshot(tree, verbose);
-
+      const snapshot = await snapshotText(driver, params.verbose);
       if (params.filePath) {
-        await writeFile(params.filePath, text, 'utf-8');
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Snapshot saved to ${params.filePath}.`,
-            },
-          ],
-        };
+        await writeFile(params.filePath, snapshot, 'utf-8');
+        return text(`Snapshot saved to ${params.filePath}.`);
       }
-
-      return {
-        content: [{type: 'text' as const, text}],
-      };
+      return text(limitSnapshot(snapshot));
     },
   }),
 
   defineTool({
     name: 'wait_for',
+    readOnly: true,
     description:
       'Wait for a condition on the page: text content, a CSS selector, or a JS predicate. Returns a snapshot once the condition is met. At least one condition (text, selector, or predicate) must be provided.',
     slimDescription: 'Wait for text, selector, or JS condition.',
@@ -88,63 +76,13 @@ export const tools = [
         .describe('Timeout in milliseconds. Default is 30000.'),
     },
     handler: async (params, driver) => {
-      const hasText = params.text && params.text.length > 0;
-      const hasSelector = !!params.selector;
-      const hasPredicate = !!params.predicate;
-
-      if (!hasText && !hasSelector && !hasPredicate) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: 'At least one condition must be provided: text, selector, or predicate.',
-            },
-          ],
-          isError: true,
-        };
+      if (!params.text?.length && !params.selector && !params.predicate) {
+        throw new Error(
+          'At least one condition must be provided: text, selector, or predicate.',
+        );
       }
-
-      try {
-        let matched = '';
-
-        if (hasText) {
-          const found = await driver.waitForText(params.text!, params.timeout);
-          matched = `Text "${found}" found.`;
-        } else if (hasSelector) {
-          await driver.waitForSelector(params.selector!, {
-            visible: params.visible,
-            timeout: params.timeout,
-          });
-          matched = params.visible
-            ? `Selector "${params.selector}" is visible.`
-            : `Selector "${params.selector}" found.`;
-        } else if (hasPredicate) {
-          await driver.waitForFunction(params.predicate!, params.timeout);
-          matched = 'Predicate condition met.';
-        }
-
-        const tree = await driver.takeSnapshot();
-        const snapshotText = formatSnapshot(tree);
-
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `${matched}\n\n${snapshotText}`,
-            },
-          ],
-        };
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: error instanceof Error ? error.message : String(error),
-            },
-          ],
-          isError: true,
-        };
-      }
+      const matched = await driver.waitFor(params);
+      return text(`${matched}\n\n${limitSnapshot(await snapshotText(driver))}`);
     },
   }),
 ];

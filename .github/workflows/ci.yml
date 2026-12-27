@@ -5,9 +5,15 @@ on:
     branches:
       - main
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # One job, because macOS runners can take minutes to become available.
   build-and-test:
     runs-on: macos-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -19,6 +25,24 @@ jobs:
 
       - run: npm run check-format
 
-      - run: npm run build
-
       - run: npm test
+
+      - run: sudo safaridriver --enable
+
+      - run: safaridriver --version
+
+      - name: End-to-end, native engine
+        run: npm run test:e2e
+        env:
+          SAFARI_E2E: native
+
+      # WebDriver is refused while Safari is open.
+      - name: Quit Safari
+        if: ${{ !cancelled() }}
+        run: pkill -x Safari || true
+
+      - name: End-to-end, WebDriver engine
+        if: ${{ !cancelled() }}
+        run: npm run test:e2e
+        env:
+          SAFARI_E2E: webdriver

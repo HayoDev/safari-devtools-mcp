@@ -10,6 +10,7 @@ const STORAGE_TYPES = ['localStorage', 'sessionStorage'] as const;
 export const tools = [
   defineTool({
     name: 'get_storage',
+    readOnly: true,
     description:
       'Read from localStorage or sessionStorage. Returns all entries or a specific key.',
     slimDescription: 'Read browser storage.',

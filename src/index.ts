@@ -6,7 +6,8 @@
  */
 
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
-import {SafariDriver} from './SafariDriver.js';
+import type {BrowserDriver} from './BrowserDriver.js';
+import {createDriver, type EngineOption} from './engine.js';
 import {registerPrompts} from './prompts.js';
 import {VERSION} from './version.js';
 import type {ToolDef} from './tools/types.js';
@@ -50,11 +51,21 @@ const allTools: ToolDef[] = [
 export interface ServerOptions {
   /** Run in slim mode for reduced token usage. */
   slim?: boolean;
+  /** Browser engine. Defaults to "auto". */
+  engine?: EngineOption;
+  /** Use this driver instead of creating one. */
+  driver?: BrowserDriver;
 }
+
+const INSTRUCTIONS = `Controls and inspects a real Safari window. Tools mirror chrome-devtools-mcp.
+- Read pages with take_snapshot; use take_screenshot only when appearance matters.
+- Element uids stay valid until the element is removed or the page navigates.
+- Pass includeSnapshot: true to input tools when you need the result, instead of calling take_snapshot afterwards. Without it they still report navigation, dialogs, new pages and new console errors.
+- Use fill_form for several fields, and wait_for instead of polling.`;
 
 export function createSafariMcpServer(options: ServerOptions = {}): {
   server: McpServer;
-  driver: SafariDriver;
+  driver: BrowserDriver;
 } {
   const {slim = false} = options;
 
@@ -68,10 +79,11 @@ export function createSafariMcpServer(options: ServerOptions = {}): {
         tools: {},
         prompts: {},
       },
+      instructions: INSTRUCTIONS,
     },
   );
 
-  const driver = new SafariDriver();
+  const driver = options.driver ?? createDriver(options.engine);
 
   // Register guided debugging prompts (skills)
   registerPrompts(server);
@@ -80,21 +92,28 @@ export function createSafariMcpServer(options: ServerOptions = {}): {
     const description =
       slim && tool.slimDescription ? tool.slimDescription : tool.description;
 
-    server.tool(tool.name, description, tool.schema, async params => {
-      try {
-        return await tool.handler(params, driver);
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Error: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-    });
+    const annotations = {readOnlyHint: tool.readOnly ?? false};
+    server.tool(
+      tool.name,
+      description,
+      tool.schema,
+      annotations,
+      async params => {
+        try {
+          return await tool.handler(params, driver);
+        } catch (error) {
+          return {
+            content: [
+              {
+                type: 'text' as const,
+                text: `Error: ${error instanceof Error ? error.message : String(error)}`,
+              },
+            ],
+            isError: true,
+          };
+        }
+      },
+    );
   }
 
   return {server, driver};

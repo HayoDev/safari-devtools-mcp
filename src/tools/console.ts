@@ -8,6 +8,7 @@ import {
   formatConsoleMessage,
   formatConsoleMessages,
 } from '../formatters/ConsoleFormatter.js';
+import {paginate} from '../BrowserDriver.js';
 import {defineTool} from './types.js';
 
 const FILTERABLE_LEVELS = [
@@ -28,6 +29,7 @@ const FILTERABLE_LEVELS = [
 export const tools = [
   defineTool({
     name: 'list_console_messages',
+    readOnly: true,
     description:
       'List all console messages for the currently selected page since the last navigation.',
     slimDescription: 'List console messages.',
@@ -56,18 +58,20 @@ export const tools = [
         ),
     },
     handler: async (params, driver) => {
-      const allLogs = await driver.getConsoleLogs();
-      const filtered = await driver.getConsoleLogs({
-        types: params.types,
-        pageSize: params.pageSize,
-        pageIdx: params.pageIdx,
-      });
+      const logs = await driver.getConsoleLogs();
+      const {types} = params;
+      const matching = types?.length
+        ? logs.filter(l => types.some(t => t === l.level))
+        : logs;
 
       return {
         content: [
           {
             type: 'text' as const,
-            text: formatConsoleMessages(filtered, allLogs.length),
+            text: formatConsoleMessages(
+              paginate(matching, params),
+              matching.length,
+            ),
           },
         ],
       };
@@ -76,6 +80,7 @@ export const tools = [
 
   defineTool({
     name: 'get_console_message',
+    readOnly: true,
     description:
       'Gets a console message by its ID. You can get all messages by calling list_console_messages.',
     slimDescription: 'Get console message by ID.',

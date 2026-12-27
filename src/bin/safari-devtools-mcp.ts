@@ -7,20 +7,28 @@
  * Claude Desktop, Claude Code, or any MCP client.
  *
  * Usage:
- *   safari-devtools-mcp [--slim]
+ *   safari-devtools-mcp [--slim] [--engine auto|native|webdriver]
  *
  * Options:
  *   --slim  Run in slim mode with shorter tool descriptions and
  *           condensed responses for reduced token usage.
+ *   --engine  native uses Safari 27's own automation server, webdriver uses
+ *             Selenium. auto (default) picks native when available.
  */
 
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {createSafariMcpServer} from '../index.js';
+import {parseEngine} from '../engine.js';
 import type {ServerOptions} from '../index.js';
 
 function parseArgs(argv: string[]): ServerOptions {
+  const at = argv.findIndex(a => a === '--engine' || a.startsWith('--engine='));
+  const engine = argv[at]?.includes('=')
+    ? argv[at].split('=')[1]
+    : argv[at + 1];
   return {
     slim: argv.includes('--slim'),
+    engine: parseEngine(at < 0 ? undefined : (engine ?? '')),
   };
 }
 
@@ -30,7 +38,10 @@ async function main() {
   const transport = new StdioServerTransport();
 
   // Graceful shutdown
+  let closing = false;
   const cleanup = async () => {
+    if (closing) return;
+    closing = true;
     console.error('Shutting down Safari DevTools MCP Server...');
     await driver.close();
     process.exit(0);
@@ -38,6 +49,7 @@ async function main() {
 
   process.on('SIGINT', cleanup);
   process.on('SIGTERM', cleanup);
+  process.stdin.on('end', cleanup);
 
   // Handle uncaught errors
   process.on('uncaughtException', error => {
@@ -53,17 +65,10 @@ async function main() {
   if (options.slim) {
     console.error('  Mode: slim (reduced token usage)');
   }
-  console.error('');
-  console.error('Prerequisites:');
+  console.error(`  Engine: ${driver.engine}`);
   console.error(
-    '  1. Enable Developer menu: Safari → Settings → Advanced → "Show features for web developers"',
+    '  Setup: Safari > Settings > Developer > "Allow remote automation and external agents"',
   );
-  console.error(
-    '  2. Enable Remote Automation: Develop → Allow Remote Automation',
-  );
-  console.error('  3. Authorize SafariDriver: sudo safaridriver --enable');
-  console.error('');
-  console.error('Note: Safari only supports one WebDriver session at a time.');
 }
 
 main().catch(error => {

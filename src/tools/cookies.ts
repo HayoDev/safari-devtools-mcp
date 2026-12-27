@@ -8,6 +8,7 @@ import {defineTool} from './types.js';
 export const tools = [
   defineTool({
     name: 'get_cookies',
+    readOnly: true,
     description:
       'Get browser cookies for the current page. Optionally filter by name or domain.',
     slimDescription: 'Get cookies.',
@@ -31,12 +32,17 @@ export const tools = [
         filtered = filtered.filter(c => c.name === params.name);
       }
       if (params.domain) {
-        filtered = filtered.filter(c => c.domain?.includes(params.domain!));
+        const {domain} = params;
+        // Engines that do not report domains only return this page's cookies.
+        filtered = filtered.filter(c => c.domain?.includes(domain) ?? true);
       }
 
       if (filtered.length === 0) {
+        const caveat = driver.cookieCaveat ? ` ${driver.cookieCaveat}` : '';
         return {
-          content: [{type: 'text' as const, text: 'No cookies found.'}],
+          content: [
+            {type: 'text' as const, text: `No cookies found.${caveat}`},
+          ],
         };
       }
 
@@ -56,7 +62,7 @@ export const tools = [
         content: [
           {
             type: 'text' as const,
-            text: `Cookies (${filtered.length}):\n\n${lines.join('\n')}`,
+            text: `Cookies (${filtered.length}):\n\n${lines.join('\n')}${driver.cookieCaveat ? `\n\nNote: ${driver.cookieCaveat}` : ''}`,
           },
         ],
       };

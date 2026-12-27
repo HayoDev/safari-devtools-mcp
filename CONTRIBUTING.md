@@ -14,7 +14,7 @@ Thank you for your interest in contributing! This project aims to bring Chrome D
 - macOS (Safari and SafariDriver are Apple-exclusive)
 - Node.js 22+ (see `.nvmrc`)
 - Safari with Developer menu enabled
-- SafariDriver authorized: `sudo safaridriver --enable`
+- Remote automation allowed: `safaridriver --enable`
 
 ## Development Workflow
 
@@ -36,6 +36,9 @@ npm test
 
 # Run tests without rebuild
 npm run test:no-build
+
+# Test against real Safari (opens a window)
+SAFARI_E2E=native npm run test:e2e
 ```
 
 ## Commit Messages
@@ -53,22 +56,13 @@ This project follows [Conventional Commits](https://www.conventionalcommits.org/
 
 1. Create or update the tool handler in `src/tools/`
 2. Register it in `src/index.ts`
-3. Add tests in `tests/tools/`
+3. Cover it in `tests/e2e/browser.test.ts`, on both engines
 4. Update the README tool list
 5. If the tool mirrors a chrome-devtools-mcp tool, match the name and parameter schema
 
 ## Architecture
 
-```
-src/
-  bin/                  CLI entry point
-  tools/                Tool handlers (one file per category)
-  formatters/           Response formatting
-  injected/             Scripts injected into Safari pages
-  SafariDriver.ts       Core WebDriver + AppleScript manager
-  index.ts              MCP server factory and tool registration
-  types.ts              Shared type definitions
-```
+See [AGENTS.md](./AGENTS.md) for the code layout, conventions and release process.
 
 ## Code Style
 

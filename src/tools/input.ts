@@ -1,9 +1,13 @@
 /**
  * Input automation tools.
  * Mirrors chrome-devtools-mcp tool names: click, hover, fill, fill_form, type_text, drag, press_key, upload_file
+ *
+ * Every tool reports side effects (navigation, dialogs, new pages, console
+ * errors) and can return a fresh snapshot, which saves the agent a call.
  */
 
 import {z} from 'zod';
+import {act, includeSnapshot} from './respond.js';
 import {defineTool} from './types.js';
 
 export const tools = [
@@ -21,32 +25,17 @@ export const tools = [
         .boolean()
         .optional()
         .describe('Set to true for double clicks. Default is false.'),
+      includeSnapshot,
     },
-    handler: async (params, driver) => {
-      try {
-        await driver.clickElement(params.uid, params.dblClick);
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: params.dblClick
-                ? 'Successfully double clicked on the element.'
-                : 'Successfully clicked on the element.',
-            },
-          ],
-        };
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Failed to interact with element uid ${params.uid}: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-    },
+    handler: async (params, driver) =>
+      act(
+        driver,
+        params.dblClick
+          ? 'Successfully double clicked on the element.'
+          : 'Successfully clicked on the element.',
+        params.includeSnapshot,
+        () => driver.clickElement(params.uid, params.dblClick),
+      ),
   }),
 
   defineTool({
@@ -60,20 +49,17 @@ export const tools = [
         .boolean()
         .optional()
         .describe('Set to true for double clicks. Default is false.'),
+      includeSnapshot,
     },
-    handler: async (params, driver) => {
-      await driver.clickAtCoordinates(params.x, params.y, params.dblClick);
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: params.dblClick
-              ? 'Successfully double clicked at the coordinates.'
-              : 'Successfully clicked at the coordinates.',
-          },
-        ],
-      };
-    },
+    handler: async (params, driver) =>
+      act(
+        driver,
+        params.dblClick
+          ? 'Successfully double clicked at the coordinates.'
+          : 'Successfully clicked at the coordinates.',
+        params.includeSnapshot,
+        () => driver.clickAtCoordinates(params.x, params.y, params.dblClick),
+      ),
   }),
 
   defineTool({
@@ -86,18 +72,15 @@ export const tools = [
         .describe(
           'The uid of an element on the page from the page content snapshot',
         ),
+      includeSnapshot,
     },
-    handler: async (params, driver) => {
-      await driver.rightClick(params.uid);
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: 'Successfully right-clicked on the element.',
-          },
-        ],
-      };
-    },
+    handler: async (params, driver) =>
+      act(
+        driver,
+        'Successfully right-clicked on the element.',
+        params.includeSnapshot,
+        () => driver.rightClick(params.uid),
+      ),
   }),
 
   defineTool({
@@ -109,25 +92,22 @@ export const tools = [
       uid: z
         .string()
         .describe(
-          'The uid of a <select> element from the page content snapshot.',
+          'The uid of a <select> element from the page content snapshot',
         ),
       value: z.string().optional().describe('The option value to select.'),
       label: z
         .string()
         .optional()
         .describe('The visible text of the option to select.'),
+      includeSnapshot,
     },
-    handler: async (params, driver) => {
-      await driver.selectOption(params.uid, params.value, params.label);
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: `Selected option${params.label ? ` "${params.label}"` : ''}${params.value ? ` (value: ${params.value})` : ''}.`,
-          },
-        ],
-      };
-    },
+    handler: async (params, driver) =>
+      act(
+        driver,
+        `Selected option "${params.label ?? params.value ?? ''}".`,
+        params.includeSnapshot,
+        () => driver.selectOption(params.uid, params.value, params.label),
+      ),
   }),
 
   defineTool({
@@ -140,36 +120,21 @@ export const tools = [
         .describe(
           'The uid of an element on the page from the page content snapshot',
         ),
+      includeSnapshot,
     },
-    handler: async (params, driver) => {
-      try {
-        await driver.hoverElement(params.uid);
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: 'Successfully hovered over the element.',
-            },
-          ],
-        };
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Failed to hover over element uid ${params.uid}: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-    },
+    handler: async (params, driver) =>
+      act(
+        driver,
+        'Successfully hovered over the element.',
+        params.includeSnapshot,
+        () => driver.hoverElement(params.uid),
+      ),
   }),
 
   defineTool({
     name: 'fill',
     description:
-      'Type text into an input, text area or select an option from a <select> element.',
+      'Type text into an input, text area or select an option from a <select> element. Use "true" or "false" for checkboxes.',
     slimDescription: 'Fill input or select.',
     schema: {
       uid: z
@@ -178,35 +143,21 @@ export const tools = [
           'The uid of an element on the page from the page content snapshot',
         ),
       value: z.string().describe('The value to fill in'),
+      includeSnapshot,
     },
-    handler: async (params, driver) => {
-      try {
-        await driver.fillElement(params.uid, params.value);
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: 'Successfully filled out the element.',
-            },
-          ],
-        };
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Failed to fill element uid ${params.uid}: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-    },
+    handler: async (params, driver) =>
+      act(
+        driver,
+        'Successfully filled out the element.',
+        params.includeSnapshot,
+        () => driver.fillElement(params.uid, params.value),
+      ),
   }),
 
   defineTool({
     name: 'fill_form',
-    description: 'Fill out multiple form elements at once.',
+    description:
+      'Fill out multiple form elements at once. Prefer this over several fill calls.',
     slimDescription: 'Batch fill form fields.',
     schema: {
       elements: z
@@ -217,20 +168,26 @@ export const tools = [
           }),
         )
         .describe('Elements from snapshot to fill out.'),
+      includeSnapshot,
     },
-    handler: async (params, driver) => {
-      for (const el of params.elements) {
-        await driver.fillElement(el.uid, el.value);
-      }
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: 'Successfully filled out the form.',
-          },
-        ],
-      };
-    },
+    handler: async (params, driver) =>
+      act(
+        driver,
+        'Successfully filled out the form.',
+        params.includeSnapshot,
+        async () => {
+          for (const el of params.elements) {
+            try {
+              await driver.fillElement(el.uid, el.value);
+            } catch (error) {
+              throw new Error(
+                `Failed at uid ${el.uid}: ${error instanceof Error ? error.message : String(error)} Elements before it were filled.`,
+                {cause: error},
+              );
+            }
+          }
+        },
+      ),
   }),
 
   defineTool({
@@ -245,19 +202,15 @@ export const tools = [
         .describe(
           'Optional key to press after typing. E.g., "Enter", "Tab", "Escape"',
         ),
+      includeSnapshot,
     },
-    handler: async (params, driver) => {
-      await driver.typeText(params.text, params.submitKey);
-      const suffix = params.submitKey ? ` + ${params.submitKey}` : '';
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: `Typed text "${params.text}${suffix}"`,
-          },
-        ],
-      };
-    },
+    handler: async (params, driver) =>
+      act(
+        driver,
+        `Typed text "${params.text}${params.submitKey ? ` + ${params.submitKey}` : ''}"`,
+        params.includeSnapshot,
+        () => driver.typeText(params.text, params.submitKey),
+      ),
   }),
 
   defineTool({
@@ -267,18 +220,15 @@ export const tools = [
     schema: {
       from_uid: z.string().describe('The uid of the element to drag'),
       to_uid: z.string().describe('The uid of the element to drop into'),
+      includeSnapshot,
     },
-    handler: async (params, driver) => {
-      await driver.dragElement(params.from_uid, params.to_uid);
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: 'Successfully dragged the element.',
-          },
-        ],
-      };
-    },
+    handler: async (params, driver) =>
+      act(
+        driver,
+        'Successfully dragged the element.',
+        params.includeSnapshot,
+        () => driver.dragElement(params.from_uid, params.to_uid),
+      ),
   }),
 
   defineTool({
@@ -292,18 +242,15 @@ export const tools = [
         .describe(
           'A key or a combination (e.g., "Enter", "Control+A", "Meta+Shift+R"). Modifiers: Control, Shift, Alt, Meta',
         ),
+      includeSnapshot,
     },
-    handler: async (params, driver) => {
-      await driver.pressKey(params.key);
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: `Successfully pressed key: ${params.key}`,
-          },
-        ],
-      };
-    },
+    handler: async (params, driver) =>
+      act(
+        driver,
+        `Successfully pressed key: ${params.key}`,
+        params.includeSnapshot,
+        () => driver.pressKey(params.key),
+      ),
   }),
 
   defineTool({
@@ -317,29 +264,14 @@ export const tools = [
           'The uid of the file input element on the page from the page content snapshot',
         ),
       filePath: z.string().describe('The local path of the file to upload'),
+      includeSnapshot,
     },
-    handler: async (params, driver) => {
-      try {
-        await driver.uploadFile(params.uid, params.filePath);
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `File uploaded from ${params.filePath}.`,
-            },
-          ],
-        };
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Failed to upload file: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
-    },
+    handler: async (params, driver) =>
+      act(
+        driver,
+        `File uploaded from ${params.filePath}.`,
+        params.includeSnapshot,
+        () => driver.uploadFile(params.uid, params.filePath),
+      ),
   }),
 ];

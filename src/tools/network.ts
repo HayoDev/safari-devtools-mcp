@@ -8,6 +8,7 @@ import {
   formatNetworkRequest,
   formatNetworkRequests,
 } from '../formatters/NetworkFormatter.js';
+import {paginate} from '../BrowserDriver.js';
 import {defineTool} from './types.js';
 
 const FILTERABLE_RESOURCE_TYPES = [
@@ -26,6 +27,7 @@ const FILTERABLE_RESOURCE_TYPES = [
 export const tools = [
   defineTool({
     name: 'list_network_requests',
+    readOnly: true,
     description:
       'List all network requests for the currently selected page since the last navigation. Includes historical requests made before monitoring started (with limited detail).',
     slimDescription: 'List network requests.',
@@ -54,18 +56,20 @@ export const tools = [
         ),
     },
     handler: async (params, driver) => {
-      const allLogs = await driver.getNetworkLogs();
-      const filtered = await driver.getNetworkLogs({
-        resourceTypes: params.resourceTypes,
-        pageSize: params.pageSize,
-        pageIdx: params.pageIdx,
-      });
+      const logs = await driver.getNetworkLogs();
+      const {resourceTypes} = params;
+      const matching = resourceTypes?.length
+        ? logs.filter(l => resourceTypes.includes(l.resourceType))
+        : logs;
 
       return {
         content: [
           {
             type: 'text' as const,
-            text: formatNetworkRequests(filtered, allLogs.length),
+            text: formatNetworkRequests(
+              paginate(matching, params),
+              matching.length,
+            ),
           },
         ],
       };
@@ -74,8 +78,9 @@ export const tools = [
 
   defineTool({
     name: 'get_network_request',
+    readOnly: true,
     description:
-      'Gets a network request by its reqid from the listed requests.',
+      'Gets a network request by its reqid from the listed requests, with headers and body. Takes about 5 seconds on Safari 27.',
     slimDescription: 'Get network request by ID.',
     schema: {
       reqid: z

@@ -10,6 +10,7 @@ import {defineTool} from './types.js';
 export const tools = [
   defineTool({
     name: 'get_page_content',
+    readOnly: true,
     description: 'Get the page title, URL, and visible text content.',
     slimDescription: 'Get page title, URL, and text.',
     schema: {},
@@ -30,6 +31,7 @@ export const tools = [
 
   defineTool({
     name: 'get_html_source',
+    readOnly: true,
     description: 'Get the full HTML source of the current page.',
     slimDescription: 'Get HTML source.',
     schema: {
@@ -64,6 +66,7 @@ export const tools = [
 
   defineTool({
     name: 'extract_links',
+    readOnly: true,
     description:
       'Extract all links from the current page with their text and href.',
     slimDescription: 'Extract page links.',
@@ -98,6 +101,7 @@ export const tools = [
 
   defineTool({
     name: 'extract_meta',
+    readOnly: true,
     description:
       'Extract meta tags from the current page (og:, twitter:, description, etc.).',
     slimDescription: 'Extract meta tags.',

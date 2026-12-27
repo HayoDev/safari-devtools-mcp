@@ -31,6 +31,7 @@ const BEHAVIORAL_QUIRKS: {
 export const tools = [
   defineTool({
     name: 'check_webkit_compatibility',
+    readOnly: true,
     description:
       'Check CSS on the current page against the live Safari session. ' +
       'Extracts every CSS property via structured DOM APIs, runs CSS.supports() ' +

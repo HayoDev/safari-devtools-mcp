@@ -8,7 +8,55 @@
 
 export const SNAPSHOT_SCRIPT = `
 function __safariDevToolsTakeSnapshot(verbose) {
-  var uidCounter = 0;
+  // Uids persist on elements, so they stay valid between snapshots.
+  var seen = new Set();
+  var INTERACTIVE = 'a,button,input,select,textarea,summary,img,video,audio,iframe,[role],[tabindex],[onclick],[contenteditable]';
+  var INLINE = ['b','i','em','strong','span','code','small','br','sub','sup','mark','u','s','time','abbr','kbd','q','cite','wbr','font','del','ins'];
+
+  function getUid(el) {
+    var uid = el.getAttribute('data-safari-uid');
+    if (!uid || seen.has(uid)) {
+      window.__safariDevToolsUid = (window.__safariDevToolsUid || 0) + 1;
+      uid = 'e' + window.__safariDevToolsUid;
+      el.setAttribute('data-safari-uid', uid);
+    }
+    seen.add(uid);
+    return uid;
+  }
+
+  function clip(text) {
+    text = text.replace(/\\s+/g, ' ').trim();
+    return text.length > 150 ? text.substring(0, 147) + '...' : text;
+  }
+
+  // Text made only of inline formatting reads as one node.
+  function isTextBlock(el) {
+    if (!el.children.length || el.querySelector(INTERACTIVE)) return false;
+    return Array.from(el.querySelectorAll('*')).every(function(c) {
+      return INLINE.includes(c.tagName.toLowerCase());
+    });
+  }
+
+  function ownText(el) {
+    return Array.from(el.childNodes).filter(function(n) {
+      return n.nodeType === 3;
+    }).map(function(n) { return n.textContent; }).join(' ');
+  }
+
+  function getStates(el) {
+    var states = [];
+    if (el.disabled) states.push('disabled');
+    if (el.checked) states.push('checked');
+    if (el.required) states.push('required');
+    if (el === document.activeElement && el !== document.body) states.push('focused');
+    if (el.tagName === 'DETAILS' && el.open) states.push('expanded');
+    ['expanded', 'selected', 'pressed', 'checked', 'disabled', 'invalid'].forEach(function(n) {
+      var v = el.getAttribute('aria-' + n);
+      if (v === 'true' && !states.includes(n)) states.push(n);
+      if (v === 'false' && n === 'expanded') states.push('collapsed');
+    });
+    return states;
+  }
 
   function getRole(el) {
     // Explicit ARIA role
@@ -100,14 +148,21 @@ function __safariDevToolsTakeSnapshot(verbose) {
 
     // <label> for inputs
     if (el.id) {
-      var labelFor = document.querySelector('label[for="' + el.id + '"]');
+      var labelFor = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
       if (labelFor) return labelFor.textContent.trim();
+    }
+
+    if (el.tagName !== 'LABEL' && el.labels && el.labels.length) {
+      return clip(el.labels[0].innerText || '');
     }
 
     // alt text for images
     if (el.tagName === 'IMG') return el.getAttribute('alt') || '';
 
     // placeholder for inputs
+    if (el.tagName === 'INPUT' && ['submit', 'button', 'reset'].includes(el.type)) {
+      return el.value || el.type;
+    }
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
       return el.getAttribute('placeholder') || '';
     }
@@ -116,19 +171,19 @@ function __safariDevToolsTakeSnapshot(verbose) {
     var title = el.getAttribute && el.getAttribute('title');
     if (title) return title;
 
-    // Direct text content (only for leaf-ish elements)
-    var childElements = el.children ? el.children.length : 0;
-    if (childElements === 0 && el.textContent) {
-      var text = el.textContent.trim();
-      if (text.length <= 100) return text;
-      return text.substring(0, 97) + '...';
-    }
-
-    return '';
+    if (el.children.length === 0) return clip(el.textContent || '');
+    if (isTextBlock(el)) return clip(el.innerText || '');
+    return clip(ownText(el));
   }
 
   function getValue(el) {
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
+      if (el.type === 'password') return el.value ? '••••' : '';
+      if (el.type === 'checkbox' || el.type === 'radio') return undefined;
+      if (el.type === 'submit' || el.type === 'button' || el.type === 'reset') return undefined;
+      if (el.tagName === 'SELECT') {
+        return Array.from(el.selectedOptions).map(function(o) { return o.text.trim(); }).join(', ');
+      }
       return el.value || '';
     }
     if (el.getAttribute && el.getAttribute('aria-valuenow')) {
@@ -138,41 +193,57 @@ function __safariDevToolsTakeSnapshot(verbose) {
   }
 
   function isVisible(el) {
-    if (!el.getBoundingClientRect) return true;
-    var rect = el.getBoundingClientRect();
-    if (rect.width === 0 && rect.height === 0) return false;
     var style = window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden') return false;
-    if (parseFloat(style.opacity) === 0) return false;
-    return true;
+    if (style.display === 'none') return false;
+    if (style.display === 'contents') return true;
+    // Custom controls often hide the real input behind a styled label.
+    var isField = el.tagName === 'INPUT' || el.tagName === 'SELECT';
+    if (!isField && parseFloat(style.opacity) === 0) return false;
+    if (el.children.length > 0) return true;
+    if (style.visibility === 'hidden') return false;
+    var rect = el.getBoundingClientRect();
+    return isField || rect.width > 0 || rect.height > 0;
   }
 
   function shouldSkip(el) {
     var tag = el.tagName.toLowerCase();
     if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'br' || tag === 'wbr') return true;
+    if (tag === 'input' && el.type === 'hidden') return true;
+    if (tag === 'svg' && !el.getAttribute('aria-label') && !el.getAttribute('role')) return true;
     if (el.getAttribute && el.getAttribute('aria-hidden') === 'true') return true;
     return false;
   }
 
-  function walkNode(el, depth) {
-    if (!el || !el.tagName) return null;
-    if (shouldSkip(el)) return null;
-    if (!isVisible(el)) return null;
-
-    var uid = 'e' + (uidCounter++);
-    el.setAttribute('data-safari-uid', uid);
+  // Returns the nodes for an element: itself, or its children when the
+  // element carries no information of its own.
+  function walk(el) {
+    if (!el || !el.tagName || shouldSkip(el) || !isVisible(el)) return [];
 
     var role = getRole(el);
     var name = getName(el);
     var value = getValue(el);
+    var states = getStates(el);
+    var textBlock = !verbose && !!name && isTextBlock(el);
 
-    var node = {
-      uid: uid,
-      role: role,
-      name: name
-    };
+    var children = [];
+    if (!textBlock && (verbose || el.tagName !== 'SELECT')) {
+      for (var i = 0; i < el.children.length; i++) {
+        children = children.concat(walk(el.children[i]));
+      }
+    }
 
+    // The field already carries its label's text as its name.
+    if (!verbose && el.tagName === 'LABEL' && el.control && isVisible(el.control)) {
+      return children;
+    }
+    if (!verbose && role === 'generic' && !name && !value && states.length === 0) {
+      return children;
+    }
+
+    var node = {uid: getUid(el), role: !verbose && role === 'generic' && name ? 'text' : role, name: name, children: children};
     if (value !== undefined && value !== '') node.value = value;
+    if (states.length > 0) node.states = states;
+    if (/^H[1-6]$/.test(el.tagName)) node.level = Number(el.tagName[1]);
 
     if (verbose) {
       node.tagName = el.tagName.toLowerCase();
@@ -191,27 +262,15 @@ function __safariDevToolsTakeSnapshot(verbose) {
       if (Object.keys(attrs).length > 0) node.attributes = attrs;
     }
 
-    // Walk children
-    var children = [];
-    for (var i = 0; i < el.children.length; i++) {
-      var childNode = walkNode(el.children[i], depth + 1);
-      if (childNode) children.push(childNode);
-    }
-    node.children = children;
-
-    // Skip generic nodes with no name, no value, and exactly one child (flatten)
-    if (role === 'generic' && !name && !value && children.length === 1 && !verbose) {
-      return children[0];
-    }
-
-    return node;
+    return [node];
   }
 
-  return walkNode(document.body || document.documentElement, 0) || {
-    uid: 'root',
+  var root = document.body || document.documentElement;
+  return {
+    uid: getUid(root),
     role: 'document',
     name: document.title || '',
-    children: []
+    children: verbose ? walk(root) : [].concat.apply([], Array.from(root.children).map(walk))
   };
 }
 `;
