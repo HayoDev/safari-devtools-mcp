@@ -100,6 +100,25 @@ iPhone 17 simulator, iOS 26.5, Safari 27 on the Mac, throwaway code.
 An iPhone 16 Pro with iOS 27.2.1 behaved like the simulators, including the
 scroll problem. On iOS versions without the Navigation API, a click that leads to a slow page may return before it loads.
 
+## Added later: landscape and small fields
+
+An agent test showed two iPhone problems that agents fixed from knowledge,
+without being able to see them: content under the notch, and zooming in on small
+text fields.
+
+- **Landscape** is an `orientation` parameter of `select_device`, not a tool of
+  its own, to keep the tool definitions short. `devicectl device orientation set`
+  works on simulators and takes about 0.1 s. Safari follows, with the real safe
+  areas (62 px on the sides of an iPhone 17). The device is turned back when the
+  session ends. Not tried on a physical device.
+- **The keyboard cannot be shown.** Real taps, element clicks and `sendKeys` all
+  focus the field, but Safari opens no keyboard while it is automated, also when
+  the simulator is told to always show it. The zoom comes with the keyboard.
+- So the server **says when an iPhone would zoom**, with the limits from WebKit's
+  `_zoomToFocusRect`: 16 px divided by the font size, held back by
+  `maximum-scale` and `user-scalable=no`, and nothing below 10%. iPads do not
+  zoom.
+
 ## Verification
 
 - Unit tests for parsing device lists, matching names, and switching.

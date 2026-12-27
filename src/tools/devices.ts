@@ -10,9 +10,12 @@ export const tools = [
   defineTool({
     name: 'select_device',
     description:
-      'Choose where the other tools run: Mac Safari, an iOS simulator, or a paired iPhone or iPad. Call without device to list them.',
-    slimDescription: 'List devices or switch to one.',
-    turn: params => (params.device === undefined ? 'any' : 'switch'),
+      'Choose where the other tools run: Mac Safari, an iOS simulator, or a paired iPhone or iPad. Call without arguments to list them. Can also turn the device to landscape.',
+    slimDescription: 'List devices, switch to one or turn it.',
+    turn: ({device, orientation}) => {
+      if (device !== undefined) return 'switch';
+      return orientation === undefined ? 'any' : 'share';
+    },
     schema: {
       device: z
         .string()
@@ -20,12 +23,23 @@ export const tools = [
         .describe(
           'Device name or udid, or "mac" to go back. Simulators are started if needed.',
         ),
+      orientation: z
+        .enum(['portrait', 'landscape'])
+        .optional()
+        .describe('Turn the device, or the selected one if device is omitted.'),
     },
-    handler: async (params, _driver, devices) =>
-      text(
-        params.device === undefined
-          ? await devices.describe()
-          : await devices.select(params.device),
-      ),
+    handler: async ({device, orientation}, _driver, devices) => {
+      const selected = device === undefined ? '' : await devices.select(device);
+      if (orientation === undefined) {
+        return text(selected || (await devices.describe()));
+      }
+      try {
+        const turned = await devices.current.turn(orientation);
+        return text(`${selected} ${turned}`.trim());
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`${selected} ${message}`.trim(), {cause: error});
+      }
+    },
   }),
 ];
