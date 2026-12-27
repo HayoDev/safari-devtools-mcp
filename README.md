@@ -5,9 +5,9 @@
 [![license](https://img.shields.io/npm/l/safari-devtools-mcp.svg)](https://github.com/HayoDev/safari-devtools-mcp/blob/main/LICENSE)
 [![node](https://img.shields.io/node/v/safari-devtools-mcp.svg)](https://npmjs.org/package/safari-devtools-mcp)
 
-**The Safari counterpart to Chrome DevTools MCP, on your Mac and your iPhone.**
+**Find and fix the bugs that only show up in Safari, on your Mac and your iPhone.**
 
-`safari-devtools-mcp` is an MCP server that lets your coding agent (Claude, Cursor, Copilot, Gemini and others) see, click through and debug your site in real Safari: on macOS, in the iOS Simulator, and on an iPhone connected to your Mac. The core tools have the same names as in [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp), so your agent can repeat in Safari what it just did in Chrome.
+`safari-devtools-mcp` is an MCP server that lets your coding agent (Claude, Cursor, Copilot, Gemini and others) see, click through and debug your site in real Safari: on macOS, in the iOS Simulator, and on an iPhone connected to your Mac. It is the Safari counterpart to [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp).
 
 ![The same checkout page three times. In Chrome at iPhone size it looks fine. In Safari on iPhone the pay button is cut off. After a one-line fix it is visible.](docs/images/iphone-toolbar-bug.png)
 
@@ -24,11 +24,11 @@ First [turn on remote automation in Safari](#safari-setup). For other clients, s
 ## Why safari-devtools-mcp?
 
 - **Real iPhone and iPad Safari**: resizing a desktop browser does not show Safari's toolbar, safe areas or touch behavior. Your agent switches between the Mac, simulators and a connected device in one session
-- **Chrome-compatible tools**: `take_snapshot`, `click`, `fill_form`, `list_network_requests` and the rest work like their Chrome namesakes
 - **Sees inside web components and iframes**: snapshots, clicks and typing work in open shadow DOM and same-origin iframes
 - **Fewer steps for the agent**: input tools report navigation, dialogs, new pages and new console errors, and can return a fresh snapshot in the same call
 - **iOS and WebKit checks**: viewport, safe areas, home screen readiness and CSS support
 - **Works on older Safari too**: Safari 26 and earlier use a built-in WebDriver engine
+- **Familiar tools**: `take_snapshot`, `click`, `fill_form`, `list_network_requests` and the rest work like their namesakes in chrome-devtools-mcp
 
 ### Which one do I need?
 
@@ -36,7 +36,6 @@ First [turn on remote automation in Safari](#safari-setup). For other clients, s
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | Debug in Chrome, record performance traces            | [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)                                               |
 | Read and click through pages in Safari 27 on the Mac  | [Apple's Safari MCP server](https://webkit.org/blog/18136/introducing-the-safari-mcp-server-for-web-developers/), built in |
-| Do in Safari what your agent does in Chrome           | This one                                                                                                                   |
 | Check your site on an iPhone, iPad or simulator       | This one                                                                                                                   |
 | Read cookies and storage, upload files, wait for text | This one                                                                                                                   |
 
