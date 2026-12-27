@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.1](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.10.0...safari-devtools-mcp-v1.10.1) (2026-12-27)
+
+
+### 🛠️ Fixes
+
+* lead the package page with iPhone support ([#51](https://github.com/HayoDev/safari-devtools-mcp/issues/51)) ([f898db0](https://github.com/HayoDev/safari-devtools-mcp/commit/f898db06b941686bf2f6a9257adcc0debf82342e))
+
 ## [1.10.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.9.0...safari-devtools-mcp-v1.10.0) (2026-12-27)
 
 
