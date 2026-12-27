@@ -370,6 +370,7 @@ export abstract class BrowserDriver {
 
     const opened = (await this.tabHandles()).length - tabs.length;
     if (opened > 0) {
+      await this.keepPageVisible();
       this.notes.push(
         `${opened} new page${opened > 1 ? 's' : ''} opened. Use list_pages and select_page to switch.`,
       );
@@ -383,6 +384,9 @@ export abstract class BrowserDriver {
     }
     return this.notes;
   }
+
+  /** Called when the page opened another one, which may now cover it. */
+  protected async keepPageVisible(): Promise<void> {}
 
   private async countConsoleErrors(): Promise<number> {
     const logs = await this.getConsoleLogs();
@@ -533,18 +537,68 @@ export abstract class BrowserDriver {
     width: number,
     height: number,
   ): Promise<{width: number; height: number}> {
-    const measure = () =>
-      this.execute<{width: number; height: number}>(
-        'return {width: innerWidth, height: innerHeight};',
-      );
-    await this.setWindowSize(width, height);
-    const inner = await measure();
+    const inner = await this.measurePage();
     if (inner.width === width && inner.height === height) return inner;
-    await this.setWindowSize(
-      width + (width - inner.width),
-      height + (height - inner.height),
+
+    const first = await this.applyWindowSize(width, height, width, height);
+    if (first.width === width && first.height === height) return first;
+    return this.applyWindowSize(
+      width + (width - first.width),
+      height + (height - first.height),
+      width,
+      height,
     );
-    return measure();
+  }
+
+  private async measurePage(): Promise<{
+    width: number;
+    height: number;
+    outerWidth: number;
+    outerHeight: number;
+  }> {
+    return this.execute(
+      `return {
+        width: innerWidth, height: innerHeight,
+        outerWidth: outerWidth, outerHeight: outerHeight
+      };`,
+    );
+  }
+
+  /**
+   * Sets the window size and measures the page once it has followed. Safari
+   * reports the new window size a moment before the page is laid out again.
+   */
+  private async applyWindowSize(
+    outerWidth: number,
+    outerHeight: number,
+    targetWidth: number,
+    targetHeight: number,
+  ): Promise<{width: number; height: number}> {
+    await this.setWindowSize(outerWidth, outerHeight);
+    const start = Date.now();
+    let last = '';
+    let stableSince = start;
+    for (;;) {
+      const now = Date.now();
+      const {width, height, ...outer} = await this.measurePage();
+      if (width === targetWidth && height === targetHeight) {
+        return {width, height};
+      }
+      const size = `${width}x${height}`;
+      if (size !== last) {
+        last = size;
+        stableSince = now;
+      }
+      const followed =
+        outer.outerWidth === outerWidth &&
+        outer.outerHeight === outerHeight &&
+        width === outerWidth;
+      // Safari may refuse the size, for example when the screen is smaller.
+      if ((followed && now - stableSince > 100) || now - start > 1500) {
+        return {width, height};
+      }
+      await sleep(25);
+    }
   }
 
   // ---- Wait ----

@@ -301,15 +301,24 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
     await open();
     const clicked = await call('click', {uid: await uid('New tab')});
     if (!mobile) assert.match(clicked, /1 new page opened/);
+    // Safari suspends hidden pages, so the selected one must be in front.
+    const visible = async () => {
+      if (!native) return;
+      assert.match(await js('() => document.visibilityState'), /"visible"/);
+    };
+    await visible();
     const list = await call('new_page', {url: `${base}/second`});
     assert.match(list, /\* Second/);
+    await visible();
     const ids = [...list.matchAll(/pageId=(\d+) (.)/g)];
     const selected = Number(ids.find(m => m[2] === '*')?.[1]);
     const other = Number(ids.find(m => m[2] !== '*')?.[1]);
     await call('select_page', {pageId: other});
+    await visible();
     await open();
     assert.match(await js('() => document.title'), /Fixture/);
     await call('close_page', {pageId: selected});
+    await visible();
     assert.match(await js('() => document.title'), /Fixture/);
     await fails('select_page', {pageId: selected});
   });

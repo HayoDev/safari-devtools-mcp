@@ -152,7 +152,7 @@ export class NativeDriver extends BrowserDriver {
   private async call(
     name: string,
     args: Record<string, unknown> = {},
-    timeout = 10000,
+    timeout = 30000,
   ): Promise<string> {
     const client = await this.connect();
     const result = CallToolResultSchema.parse(
@@ -163,6 +163,23 @@ export class NativeDriver extends BrowserDriver {
       .join('');
     if (result.isError) throw new Error(cleanError(text));
     return text;
+  }
+
+  /**
+   * Reads console or network data. Safari suspends a tab after a few idle
+   * seconds, and these calls then stall for 10 s each. Any script wakes it.
+   */
+  private async inspect(
+    name: string,
+    args: Record<string, unknown>,
+  ): Promise<string> {
+    await this.unlessDialog(
+      this.call('evaluate_javascript', {expression: 'return 1'}),
+    ).catch(error => {
+      // A dialog blocks scripts, but the logs can still be read.
+      if (!(error instanceof DialogOpenError)) throw error;
+    });
+    return this.call(name, args);
   }
 
   // ---- Tabs ----
@@ -178,7 +195,7 @@ export class NativeDriver extends BrowserDriver {
   private async openTab(): Promise<string> {
     let text: string;
     try {
-      text = await this.call('create_tab', {}, 15000);
+      text = await this.call('create_tab', {}, 45000);
     } catch (error) {
       throw new Error(
         `Could not open an automation window in Safari: ${messageOf(error)}. ${SETUP_HELP}`,
@@ -187,8 +204,21 @@ export class NativeDriver extends BrowserDriver {
     }
     const handle = /page-[0-9A-Fa-f-]{36}/.exec(text)?.[0];
     if (!handle) throw new Error(`Unexpected reply from Safari: ${text}`);
-    await this.useTab(handle);
+    await this.showTab(handle);
     return handle;
+  }
+
+  /**
+   * Brings a tab to the front and makes it current. Safari opens tabs in the
+   * background, where it suspends them, slows timers and skips layout.
+   */
+  private async showTab(handle: string): Promise<void> {
+    await this.call('switch_tab', {handle});
+    await this.useTab(handle);
+  }
+
+  protected async keepPageVisible(): Promise<void> {
+    if (this.currentTab) await this.showTab(this.currentTab);
   }
 
   /** Makes a tab current. Recording only starts once logs are requested. */
@@ -199,7 +229,7 @@ export class NativeDriver extends BrowserDriver {
       this.requestIds = [];
     }
     if (this.primedTabs.has(handle)) return;
-    await this.call('list_network_requests', {clear: false});
+    await this.inspect('list_network_requests', {clear: false});
     this.primedTabs.add(handle);
   }
 
@@ -207,11 +237,14 @@ export class NativeDriver extends BrowserDriver {
     await this.connect();
     if (this.currentTab) {
       const open = await this.tabHandles();
-      if (open.includes(this.currentTab)) return this.currentTab;
+      if (open.includes(this.currentTab)) {
+        // Retries recording if it could not start earlier.
+        await this.useTab(this.currentTab);
+        return this.currentTab;
+      }
       const [other] = open;
       if (other) {
-        await this.call('switch_tab', {handle: other});
-        await this.useTab(other);
+        await this.showTab(other);
         return other;
       }
       this.currentTab = null;
@@ -235,8 +268,7 @@ export class NativeDriver extends BrowserDriver {
   async selectPage(pageId: number): Promise<void> {
     await this.ensureTab();
     const handle = this.pageIds.handleFor(pageId, await this.tabHandles());
-    await this.call('switch_tab', {handle});
-    await this.useTab(handle);
+    await this.showTab(handle);
   }
 
   async newPage(url: string): Promise<void> {
@@ -254,7 +286,7 @@ export class NativeDriver extends BrowserDriver {
     }
     await this.call('close_tab', {handle});
     this.primedTabs.delete(handle);
-    await this.ensureTab();
+    await this.showTab(await this.ensureTab());
   }
 
   // ---- Dialogs ----
@@ -400,7 +432,7 @@ export class NativeDriver extends BrowserDriver {
 
   async getConsoleLogs(): Promise<ConsoleLogEntry[]> {
     await this.ensureTab();
-    const text = await this.call('browser_console_messages', {
+    const text = await this.inspect('browser_console_messages', {
       clear: true,
       limit: 500,
     });
@@ -420,7 +452,7 @@ export class NativeDriver extends BrowserDriver {
 
   private async requests(): Promise<NativeRequest[]> {
     await this.ensureTab();
-    const text = await this.call('list_network_requests', {clear: false});
+    const text = await this.inspect('list_network_requests', {clear: false});
     return requestListSchema.parse(JSON.parse(text)).requests;
   }
 
@@ -466,11 +498,9 @@ export class NativeDriver extends BrowserDriver {
         ? '[not available: sent while the page was loading]'
         : undefined;
 
-    const text = await this.call(
-      'get_network_request',
-      {request_id: requestId},
-      30000,
-    );
+    const text = await this.inspect('get_network_request', {
+      request_id: requestId,
+    });
     const {request} = requestDetailSchema.parse(JSON.parse(text));
     return {
       ...summary,
@@ -483,7 +513,7 @@ export class NativeDriver extends BrowserDriver {
 
   async clearNetworkLogs(): Promise<void> {
     await this.ensureTab();
-    await this.call('list_network_requests', {clear: true});
+    await this.inspect('list_network_requests', {clear: true});
     this.requestIds = [];
   }
 

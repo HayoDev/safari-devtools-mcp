@@ -39,15 +39,17 @@ on top of one primitive, `execute()`. Two subclasses supply the rest:
 
 ### Facts about Apple's server that shaped the code (Safari 27.2)
 
-| Observation                                                              | Consequence                                                         |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| Network recording starts at the first `list_network_requests` call       | Call it once on every tab before loading a page                     |
-| `page_interactions` returns after ~1.25 s, but the event lands in ~20 ms | Return once the event is seen. Overlapping calls still run in order |
-| `get_network_request` always takes ~5 s                                  | Longer timeout, documented                                          |
-| `keyPress` has no modifier syntax; it types the string instead           | Send combinations as script events and say so                       |
-| `type` needs Apple's own node ids                                        | Fill and type through `execCommand('insertText')`                   |
-| Element screenshots are a no-op                                          | Crop with `sips`                                                    |
-| Scripts hang while a dialog is open                                      | Poll `browser_dialogs` and report the dialog                        |
+| Observation                                                                                                             | Consequence                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Network recording starts at the first `list_network_requests` call                                                      | Call it once on every tab before loading a page                                                |
+| `page_interactions` returns after ~1.25 s, but the event lands in ~20 ms                                                | Return once the event is seen. Overlapping calls still run in order                            |
+| `get_network_request` always takes ~5 s                                                                                 | Longer timeout, documented                                                                     |
+| `keyPress` has no modifier syntax; it types the string instead                                                          | Send combinations as script events and say so                                                  |
+| `type` needs Apple's own node ids                                                                                       | Fill and type through `execCommand('insertText')`                                              |
+| New tabs open in the background. Hidden tabs are not laid out, and after a few seconds log calls on them stall for 10 s | Keep the current page in front, and run a tiny script before reading logs, which wakes the tab |
+| The window reports its new size before the page is laid out again                                                       | Wait until the page has followed before measuring                                              |
+| Element screenshots are a no-op                                                                                         | Crop with `sips`                                                                               |
+| Scripts hang while a dialog is open                                                                                     | Poll `browser_dialogs` and report the dialog                                                   |
 
 ### Changes to tools
 
