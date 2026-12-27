@@ -5,24 +5,45 @@
 [![license](https://img.shields.io/npm/l/safari-devtools-mcp.svg)](https://github.com/HayoDev/safari-devtools-mcp/blob/main/LICENSE)
 [![node](https://img.shields.io/node/v/safari-devtools-mcp.svg)](https://npmjs.org/package/safari-devtools-mcp)
 
-`safari-devtools-mcp` lets your coding agent (such as Claude, Cursor, Copilot or Gemini) control and inspect a live Safari browser on macOS. It acts as a Model-Context-Protocol (MCP) server, giving your AI coding assistant access to Safari DevTools for debugging, automation, and testing.
+**The Safari counterpart to Chrome DevTools MCP, on your Mac and your iPhone.**
 
-It is the Safari counterpart to [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp): same tool names and closely matching parameters, so an agent that can debug your site in Chrome can check it in Safari the same way.
+`safari-devtools-mcp` is an MCP server that lets your coding agent (Claude, Cursor, Copilot, Gemini and others) see, click through and debug your site in real Safari: on macOS, in the iOS Simulator, and on an iPhone connected to your Mac. The core tools have the same names as in [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp), so your agent can repeat in Safari what it just did in Chrome.
 
-## [Changelog](./CHANGELOG.md) | [Contributing](./CONTRIBUTING.md)
+![The same checkout page three times. In Chrome at iPhone size it looks fine. In Safari on iPhone the pay button is cut off. After a one-line fix it is visible.](docs/images/iphone-toolbar-bug.png)
 
-> **Note:** This server exposes browser content (page data, console logs, network traffic) to MCP clients. Avoid browsing sensitive websites or entering credentials while a session is active.
+> It works in Chrome. Check in Safari on this Mac and on the iPhone 17 simulator that a customer can pay, and fix what is broken.
+
+That prompt was enough for an agent to find this bug, fix it and check both browsers again in about a minute. [Try it yourself](examples/iphone-toolbar-bug).
+
+```bash
+claude mcp add safari-devtools -- npx -y safari-devtools-mcp@latest
+```
+
+First [turn on remote automation in Safari](#safari-setup). For other clients, see [Getting started](#getting-started).
 
 ## Why safari-devtools-mcp?
 
-Safari 27 includes [its own MCP server](https://webkit.org/blog/18136/introducing-the-safari-mcp-server-for-web-developers/). On Safari 27 and later this project runs on top of it, and adds:
-
+- **Real iPhone and iPad Safari**: resizing a desktop browser does not show Safari's toolbar, safe areas or touch behavior. Your agent switches between the Mac, simulators and a connected device in one session
 - **Chrome-compatible tools**: `take_snapshot`, `click`, `fill_form`, `list_network_requests` and the rest work like their Chrome namesakes
-- **Tools Apple's server does not have**: cookies, localStorage and sessionStorage, computed styles, `wait_for`, file upload, drag and drop, element screenshots, light/dark emulation
 - **Fewer steps for the agent**: input tools report navigation, dialogs, new pages and new console errors, and can return a fresh snapshot in the same call
-- **Real iPhone and iPad Safari**: the same tools on a simulator or a physical device, and back to the Mac, in one session
 - **iOS and WebKit checks**: viewport, safe areas, home screen readiness and CSS support
-- **Support for older Safari**: Safari 26 and earlier use a built-in WebDriver engine
+- **Works on older Safari too**: Safari 26 and earlier use a built-in WebDriver engine
+
+### Which one do I need?
+
+| You want to                                           | Use                                                                                                                        |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Debug in Chrome, record performance traces            | [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)                                               |
+| Read and click through pages in Safari 27 on the Mac  | [Apple's Safari MCP server](https://webkit.org/blog/18136/introducing-the-safari-mcp-server-for-web-developers/), built in |
+| Do in Safari what your agent does in Chrome           | This one                                                                                                                   |
+| Check your site on an iPhone, iPad or simulator       | This one                                                                                                                   |
+| Read cookies and storage, upload files, wait for text | This one                                                                                                                   |
+
+On Safari 27 and later this project runs on top of Apple's server and adds what it does not have.
+
+> **Note:** This server exposes browser content (page data, console logs, network traffic) to MCP clients. Avoid browsing sensitive websites or entering credentials while a session is active.
+
+[Changelog](./CHANGELOG.md) | [Contributing](./CONTRIBUTING.md)
 
 ## Requirements
 
@@ -172,7 +193,7 @@ Then point your MCP client to the built entry point:
 
 ### Your first prompt
 
-> Navigate to https://example.com, take a snapshot, and list any console errors.
+> Open localhost:3000 in Safari and on the iPhone 17 simulator. Does anything look or behave differently?
 
 ### Slim mode
 
