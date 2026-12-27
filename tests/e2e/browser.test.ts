@@ -74,8 +74,34 @@ const TAPS = (
 <script>xf.attachShadow({mode: 'open'}).innerHTML = '<iframe style="width:300px;height:100px;border:0" srcdoc="<button style=width:300px;height:90px onclick=top.wrapped=(top.wrapped||0)+1>In</button>"></iframe>';
 t.addEventListener('touchstart', e => { e.preventDefault(); window.k=(window.k||0)+1 }, {passive: false});</script>`;
 
+/** A component, iframes that can be read, and one from another origin. */
+const NESTED = (
+  other: string,
+) => `<!doctype html><title>Nested</title><meta name="viewport" content="width=device-width, initial-scale=1">
+<body style="margin:0"><p id="log">none</p>
+<x-card id="card">Save <b>all</b></x-card>
+<iframe title="Preview" src="/frame" style="display:block;width:300px;height:120px;border:4px solid;padding:6px"></iframe>
+<iframe title="Scaled" src="/frame?scaled" style="display:block;width:300px;height:120px;transform:scale(.8);transform-origin:0 0"></iframe>
+<iframe title="Payment" src="${other}/frame?other" style="display:block;width:300px;height:80px"></iframe>
+<iframe title="Tracker" src="/frame?hidden" style="width:0;height:0;border:0"></iframe>
+<script>
+card.attachShadow({mode: 'open'}).innerHTML = '<style>:host{display:block} p{color:rgb(1, 2, 3)}</style><p>Inside card</p><i>(6<!-- -->9)</i>' +
+  '<button><slot></slot></button><label for="q">Quantity</label><input id="q">' +
+  '<select aria-label="Size"><option>Small</option><option>Large</option></select><a href="/second">Card link</a>';
+card.shadowRoot.querySelector('button').onclick = e => { log.textContent = 'card ' + e.isTrusted; };
+</script></body>`;
+
+const FRAME = (name: string) => `<!doctype html><title>Frame</title>
+<body style="margin:0"><p id="out">Text in frame${name}</p><div style="height:400px"></div>
+<button style="width:150px;height:40px;background:rgb(200, 0, 0);border:0" onclick="out.textContent='${name} pressed'; parent.log.textContent='frame${name} '+event.isTrusted">Press${name}</button>
+<div style="position:relative;width:150px"><button>Under${name}</button><div id="lid" style="position:absolute;inset:0"></div></div>
+<input aria-label="Note${name}"><input type="file" aria-label="File${name}" onchange="this.files[0].text().then(t => { parent.log.textContent = (this.files[0] instanceof File) + t; })">
+<x-in></x-in><a href="/frame-slow">Next${name}</a>
+<script>document.querySelector('x-in').attachShadow({mode: 'open'}).innerHTML = '<input aria-label="Deep${name}">';</script></body>`;
+
 describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
   let http: Server;
+  let otherHttp: Server;
   let base: string;
   let devices: Devices<BrowserDriver>;
   let client: Client;
@@ -113,6 +139,7 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
   const open = () => call('navigate_page', {url: `${base}/`});
 
   before(async () => {
+    let otherBase = '';
     http = createServer((req, res) => {
       if (req.url?.startsWith('/data.json')) {
         res.setHeader('content-type', 'application/json');
@@ -121,6 +148,17 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
         res.setHeader('content-type', 'text/html');
         res.end(
           req.url === '/' ? PAGE : '<title>Second</title><h1>Second page</h1>',
+        );
+      } else if (req.url === '/nested') {
+        res.setHeader('content-type', 'text/html');
+        res.end(NESTED(otherBase));
+      } else if (req.url?.startsWith('/frame')) {
+        res.setHeader('content-type', 'text/html');
+        const slow = req.url === '/frame-slow';
+        const name = req.url.split('?')[1] ?? '';
+        setTimeout(
+          () => res.end(slow ? '<h1>Next in frame</h1>' : FRAME(name)),
+          slow ? 300 : 0,
         );
       } else if (req.url === '/slow') {
         res.setHeader('content-type', 'text/html');
@@ -148,6 +186,16 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
     const address = http.address();
     assert.ok(address && typeof address === 'object');
     base = `http://${host}:${address.port}`;
+    otherHttp = createServer((_req, res) => {
+      res.setHeader('content-type', 'text/html');
+      res.end('<button>Pay now</button><input aria-label="Card">');
+    });
+    await new Promise<void>(resolve => {
+      otherHttp.listen(0, host, resolve);
+    });
+    const other = otherHttp.address();
+    assert.ok(other && typeof other === 'object');
+    otherBase = `http://${host}:${other.port}`;
     dir = await mkdtemp(join(tmpdir(), 'safari-e2e-'));
 
     const created = createSafariMcpServer({engine: parseEngine(engine)});
@@ -164,6 +212,8 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
     await devices?.close();
     http?.close();
     http?.closeAllConnections();
+    otherHttp?.close();
+    otherHttp?.closeAllConnections();
     if (dir) await rm(dir, {recursive: true, force: true});
   });
 
@@ -253,6 +303,24 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
     await call('press_key', {key: 'Meta+A'});
     await call('press_key', {key: 'Backspace'});
     assert.match(await js('() => n.value'), /""/);
+  });
+
+  it('presses keys that move', {skip: mobile}, async () => {
+    await open();
+    await call('fill', {uid: await uid('Name'), value: 'abc'});
+    if (native) {
+      await call('press_key', {key: 'Home'});
+      await call('press_key', {key: 'Space'});
+      await call('press_key', {key: 'End'});
+      await call('type_text', {text: 'd'});
+      assert.match(await js('() => n.value'), /" abcd"/);
+    }
+    await js('() => document.activeElement.blur()');
+    await call('press_key', {key: 'End'});
+    await call('wait_for', {predicate: 'scrollY > 1000', timeout: 2000});
+    await call('press_key', {key: 'PageUp'});
+    await call('press_key', {key: 'Home'});
+    await call('wait_for', {predicate: 'scrollY === 0', timeout: 2000});
   });
 
   it('clicks with trusted events and reports errors', async () => {
@@ -416,6 +484,140 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
     assert.match(await call('get_storage', {type: 'localStorage'}), /\$uid\(1/);
   });
 
+  describe('components and iframes', () => {
+    const nested = () => call('navigate_page', {url: `${base}/nested`});
+    const log = () => js('() => document.getElementById("log").textContent');
+
+    it('shows what is inside, once, and what it cannot read', async () => {
+      await nested();
+      await call('clear_console');
+      const page = await call('take_snapshot');
+      assert.match(page, /button "Save all"/);
+      assert.strictEqual(page.match(/Save/g)?.length, 1, page);
+      assert.match(page, /"Inside card"/);
+      assert.match(page, /"\(69\)"/);
+      assert.match(page, /textbox "Quantity"/);
+      assert.match(page, /\n( *)\[e\d+\] iframe "Preview"\n\1 {2}\[e\d+\] /);
+      assert.match(page, /button "Press"/);
+      assert.match(page, /textbox "Deep"/);
+      assert.match(page, /iframe "Payment" \([\d.:]+, not readable\)/);
+      assert.ok(!/Presshidden/.test(page), page);
+      assert.strictEqual(await call('take_snapshot'), page);
+      assert.match(
+        await call('list_console_messages'),
+        /No console messages/,
+        'looking at other sites must not log errors',
+      );
+    });
+
+    it('clicks inside them', async () => {
+      await nested();
+      await call('click', {uid: await uid('Save all')});
+      assert.match(await log(), /card true/);
+      for (const name of ['', 'scaled']) {
+        const target = {uid: await uid(`Press${name}`)};
+        const started = Date.now();
+        const result = await call('click', target);
+        const took = Date.now() - started;
+        // On iOS, a tap on a scrolled page may have to be sent by script.
+        const real = !/sent by script/.test(result);
+        assert.match(await log(), new RegExp(`frame${name} ${real}`));
+        assert.ok(took < 1200 || mobile, `took ${took} ms`);
+      }
+      await fails('click', {uid: 'e99999'});
+    });
+
+    it(
+      'refuses covered elements in iframes',
+      {skip: !native && !mobile},
+      async () => {
+        await nested();
+        const target = {uid: await uid('Under')};
+        assert.match(await fails('click', target), /covered by <div id="lid">/);
+      },
+    );
+
+    it('fills and types inside them', async () => {
+      await nested();
+      for (const name of ['Quantity', 'Note', 'Deep']) {
+        const target = {uid: await uid(name)};
+        await call('fill', {...target, value: 'one'});
+        await call('click', target);
+        await call('press_key', {key: 'End'});
+        const typed = await call('type_text', {text: ' two'});
+        assert.ok(!/not a text field/.test(typed), typed);
+        const page = await call('take_snapshot');
+        assert.match(
+          page,
+          new RegExp(`"${name}" value="one two" \\(focused\\)`),
+        );
+        assert.strictEqual(page.match(/focused/g)?.length, 1, page);
+      }
+      await call('select_option', {uid: await uid('Size'), label: 'Large'});
+      assert.match(await call('take_snapshot'), /"Size" value="Large"/);
+      const path = join(dir, 'inner.txt');
+      await writeFile(path, 'inner');
+      await call('upload_file', {uid: await uid('File'), filePath: path});
+      await call('wait_for', {text: ['trueinner'], timeout: 3000});
+    });
+
+    it('does not type into an iframe it cannot read', async () => {
+      await nested();
+      await js(
+        '() => { document.querySelector("iframe[title=Payment]").focus(); }',
+      );
+      if (engine === 'webdriver' && !mobile) return;
+      assert.match(await fails('type_text', {text: 'x'}), /inside an iframe/);
+    });
+
+    it('waits for and reads their content', async () => {
+      await nested();
+      await call('wait_for', {text: ['Inside card'], timeout: 1000});
+      await call('wait_for', {text: ['Text in frame'], timeout: 1000});
+      await call('wait_for', {selector: '#lid', timeout: 1000});
+      const content = await call('get_page_content');
+      assert.match(content, /Inside card/);
+      assert.match(content, /Text in frame/);
+      assert.ok(!/rgb\(1/.test(content), content);
+      assert.match(await call('extract_links'), /Card link/);
+      const style = {uid: await uid('Inside card'), properties: ['color']};
+      assert.match(await call('get_computed_style', style), /rgb\(1, 2, 3\)/);
+      assert.match(
+        await call('evaluate_script', {
+          function: 'el => el.tagName',
+          args: [await uid('Press')],
+        }),
+        /"BUTTON"/,
+      );
+    });
+
+    it('waits for a page that loads in an iframe', async () => {
+      await nested();
+      const result = await call('click', {
+        uid: await uid('Next'),
+        includeSnapshot: true,
+      });
+      // iOS does not say when a page starts to load.
+      if (mobile) await call('wait_for', {text: ['Next in frame']});
+      else assert.match(result, /heading "Next in frame"/);
+    });
+
+    it('captures an element in an iframe', async () => {
+      await nested();
+      const target = {uid: await uid('Press')};
+      const filePath = join(dir, 'inner.png');
+      if (!native) {
+        const message = await fails('take_screenshot', target);
+        assert.match(message, /Capture the iframe/);
+        return;
+      }
+      await call('take_screenshot', {...target, filePath});
+      const png = await readFile(filePath);
+      const ratio = png.readUInt32BE(16) / png.readUInt32BE(20);
+      assert.ok(Math.abs(ratio - 150 / 40) < 0.1, `ratio is ${ratio}`);
+    });
+  });
+
   it('waits and times out quickly', async () => {
     await open();
     await js(
@@ -541,18 +743,24 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
       assert.match(await js('() => window.k'), /\n1\n/);
     });
 
-    it('taps an iframe once and says it is not confirmed', async () => {
+    it('taps inside an iframe once', async () => {
       await call('navigate_page', {url: `${base}/taps`});
       await call('wait_for', {
         predicate:
           'document.getElementById("fr").contentDocument.body.children.length',
       });
-      assert.match(
-        await call('click', {uid: await uid('Frame')}),
-        /could not be confirmed/,
+      const result = await call('click', {uid: await uid('Frame')});
+      assert.ok(!/could not be confirmed/.test(result), result);
+      assert.match(await js('() => window.framed'), /\n1\n/);
+    });
+
+    it('says when it cannot confirm a tap in an iframe', async () => {
+      await call('navigate_page', {url: `${base}/nested`});
+      await js(
+        '() => { document.body.prepend(document.querySelector("iframe[title=Payment]")); }',
       );
-      // Safari may drop a tap, which nobody can see here. Never two.
-      assert.match(await js('() => window.framed || 1'), /\n1\n/);
+      const target = {uid: await uid('Payment')};
+      assert.match(await call('click', target), /could not be confirmed/);
     });
 
     it('taps an iframe inside a component once', async () => {
@@ -564,15 +772,13 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
       await js(
         '() => { scrollTo(0, 0); xf.style.cssText += ";position:absolute;top:0;left:0;z-index:9"; }',
       );
-      assert.match(
-        await call('click_at', {x: 100, y: 50}),
-        /could not be confirmed/,
-      );
-      assert.match(await js('() => window.wrapped || 1'), /\n1\n/);
+      const result = await call('click_at', {x: 100, y: 50});
+      assert.ok(!/could not be confirmed/.test(result), result);
+      assert.match(await js('() => window.wrapped'), /\n1\n/);
       await js(
         '() => { xf.shadowRoot.querySelector("iframe").contentDocument.querySelector("button").focus(); }',
       );
-      assert.match(await fails('type_text', {text: 'x'}), /inside an iframe/);
+      assert.match(await call('type_text', {text: 'x'}), /not a text field/);
     });
 
     it('taps a busy page once', async () => {

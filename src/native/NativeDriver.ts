@@ -15,10 +15,10 @@ import {CallToolResultSchema} from '@modelcontextprotocol/sdk/types.js';
 import {
   BrowserDriver,
   DialogOpenError,
-  FIND_ELEMENT,
   PageIds,
   sleep,
 } from '../BrowserDriver.js';
+import {DOM_SCRIPT} from '../injected/dom.js';
 import {NETWORK_CAPTURE_SCRIPT} from '../injected/network.js';
 import {parseKey} from '../keys.js';
 import type {
@@ -519,11 +519,11 @@ export class NativeDriver extends BrowserDriver {
       fits: boolean;
       pageWidth: number;
     }>(
-      `${FIND_ELEMENT}
+      `${DOM_SCRIPT}
       var el = __find(arguments[0]);
       el.scrollIntoView({behavior: 'instant', block: 'center', inline: 'center'});
-      var r = el.getBoundingClientRect();
-      var fits = r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+      var r = __inPage(el, el.getBoundingClientRect());
+      var fits = r.x >= 0 && r.y >= 0 && r.x + r.width <= innerWidth && r.y + r.height <= innerHeight;
       return {
         x: Math.max(0, r.x + (fits ? 0 : scrollX)), y: Math.max(0, r.y + (fits ? 0 : scrollY)),
         width: r.width, height: r.height, fits: fits,
@@ -602,10 +602,10 @@ export class NativeDriver extends BrowserDriver {
     await this.interact({type: 'click', point: {x, y}});
     if (!dblClick) return;
     await this.input(
-      `var el = document.elementFromPoint(arguments[0], arguments[1]);
-      if (!el) return;
+      `var at = __at(arguments[0], arguments[1]);
+      if (!at.el) return;
       ['mousedown', 'mouseup', 'click', 'dblclick'].forEach(function (t) {
-        __mouse(el, t, {detail: 2, clientX: arguments[0], clientY: arguments[1]});
+        __mouse(at.el, t, {detail: 2, clientX: at.x, clientY: at.y});
       });`,
       x,
       y,
@@ -635,7 +635,12 @@ export class NativeDriver extends BrowserDriver {
       await this.comboByScript(key, modifiers);
       return;
     }
-    await this.interact({type: 'keyPress', value: key});
+    // Safari types the names of these keys.
+    if (/^(Home|End|PageUp|PageDown)$/.test(key)) {
+      await this.input('__moveKey(arguments[0]);', key);
+      return;
+    }
+    await this.interact({type: 'keyPress', value: key === 'Space' ? ' ' : key});
   }
 
   async dragElement(fromUid: string, toUid: string): Promise<void> {

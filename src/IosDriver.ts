@@ -23,7 +23,7 @@ const CONNECT_LIMIT_MS = 12_000;
 const TAP_LIMIT_MS = 10_000;
 
 const UNCONFIRMED =
-  'The tap could not be confirmed: the page is slow, or the target is an iframe or closed component. Check the result.';
+  'The tap could not be confirmed: the page is slow, or the target is an iframe it cannot read or a closed component. Check the result.';
 
 /** Keys that only do something inside a text field. */
 const EDITING_KEYS = /^(Backspace|Delete|Space|Home|End|Arrow(Left|Right))$/;
@@ -259,7 +259,7 @@ export class IosDriver extends SafariDriver {
       // A late click may still belong to this tap. Fails when the page is gone
       // or shows a dialog, and then the watch ends by itself.
       await this.execute(
-        'var tap = window.__safariDevToolsTap; if (tap) tap.until = Math.min(tap.until, performance.now() + 500);',
+        'var tap = window.__safariDevToolsTap; if (tap) tap.until = Math.min(tap.until, performance.timeOrigin + performance.now() + 500);',
       ).catch(() => undefined);
     }
   }
@@ -422,7 +422,7 @@ export class IosDriver extends SafariDriver {
     const kind = await this.input<string>('return __focusKind();');
     if (kind === 'frame') {
       throw new Error(
-        'The focus is inside an iframe, where typing is not possible on iOS. Open the address of the iframe with navigate_page instead.',
+        'The focus is inside an iframe the page cannot read, where typing is not possible. Open the address of the iframe with navigate_page instead.',
       );
     }
     return kind;

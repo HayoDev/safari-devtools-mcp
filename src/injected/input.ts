@@ -1,6 +1,7 @@
 /**
  * Page-side input helpers for the native engine, which has no WebDriver
- * actions, and for iOS, where WebDriver keys enter no text. Uses trusted editing commands where Safari offers them.
+ * actions, and for iOS, where WebDriver keys enter no text. Uses trusted
+ * editing commands where Safari offers them. Needs DOM_SCRIPT.
  */
 
 export const INPUT_SCRIPT = `
@@ -11,7 +12,7 @@ function __setNativeValue(el, value) {
 }
 
 function __fill(el, value) {
-  var type = (el.type || '').toLowerCase();
+  var type = (el.type || '').toLowerCase(), doc = el.ownerDocument;
   if (el.disabled) throw new Error('Element is disabled.');
   el.scrollIntoView({behavior: 'instant', block: 'center'});
   if (el.tagName === 'INPUT' && (type === 'checkbox' || type === 'radio')) {
@@ -26,14 +27,14 @@ function __fill(el, value) {
   if (el.readOnly) throw new Error('Element is read-only.');
   el.focus();
   if (el.isContentEditable) {
-    getSelection().selectAllChildren(el);
-    document.execCommand(value ? 'insertText' : 'delete', false, value);
+    doc.getSelection().selectAllChildren(el);
+    doc.execCommand(value ? 'insertText' : 'delete', false, value);
     return;
   }
   if (isText) {
     var before = el.value;
     el.select();
-    document.execCommand(value ? 'insertText' : 'delete', false, value);
+    doc.execCommand(value ? 'insertText' : 'delete', false, value);
     if (el.value === before && before !== value) __setNativeValue(el, value);
   } else {
     __setNativeValue(el, value);
@@ -42,19 +43,22 @@ function __fill(el, value) {
 }
 
 function __type(text) {
-  var el = document.activeElement;
-  if (!el || el === document.body) throw new Error('Nothing is focused. Click or fill an input first.');
+  var el = __focused();
+  if (!el || el.tagName === 'BODY') throw new Error('Nothing is focused. Click or fill an input first.');
+  if (__isFrame(el)) {
+    throw new Error('The focus is inside an iframe the page cannot read, where typing is not possible. Open the address of the iframe with navigate_page instead.');
+  }
   Array.from(text).forEach(function (ch) {
     var init = {key: ch, bubbles: true, cancelable: true, composed: true};
     if (el.dispatchEvent(new KeyboardEvent('keydown', init))) {
-      document.execCommand(ch === '\\n' ? 'insertLineBreak' : 'insertText', false, ch);
+      el.ownerDocument.execCommand(ch === '\\n' ? 'insertLineBreak' : 'insertText', false, ch);
     }
     el.dispatchEvent(new KeyboardEvent('keyup', init));
   });
 }
 
 function __combo(key, mods) {
-  var el = document.activeElement || document.body;
+  var el = __focused() || document.body;
   var init = {
     key: key,
     code: /^[a-z]$/i.test(key) ? 'Key' + key.toUpperCase() : key,
@@ -63,14 +67,14 @@ function __combo(key, mods) {
     bubbles: true, cancelable: true, composed: true
   };
   var proceed = el.dispatchEvent(new KeyboardEvent('keydown', init));
-  if (proceed && init.metaKey && key.toLowerCase() === 'a') document.execCommand('selectAll');
+  if (proceed && init.metaKey && key.toLowerCase() === 'a') el.ownerDocument.execCommand('selectAll');
   el.dispatchEvent(new KeyboardEvent('keyup', init));
 }
 
 function __mouse(el, type, extra) {
   var r = el.getBoundingClientRect();
   var init = Object.assign({
-    bubbles: true, cancelable: true, composed: true, view: window,
+    bubbles: true, cancelable: true, composed: true, view: __view(el),
     clientX: r.x + r.width / 2, clientY: r.y + r.height / 2
   }, extra);
   var Ctor = type.indexOf('pointer') === 0 ? PointerEvent : type.indexOf('dr') === 0 ? DragEvent : MouseEvent;
@@ -109,13 +113,13 @@ function __point(el, block) {
   if (el.disabled) throw new Error('Element is disabled.');
   el.scrollIntoView({behavior: 'instant', block: block || 'center', inline: block || 'center'});
   var r = el.getClientRects()[0];
+  if (r) r = __inPage(el, r);
   if (!r || !r.width || !r.height) throw new Error('Element has no visible area.');
   var x = Math.min(Math.max(r.x + r.width / 2, 0), innerWidth - 1);
   var y = Math.min(Math.max(r.y + r.height / 2, 0), innerHeight - 1);
-  var hit = document.elementFromPoint(x, y);
+  var hit = __at(x, y).el;
   var label = hit && hit.closest('label');
-  var root = hit && hit.shadowRoot ? el.getRootNode() : null;
-  if (hit && !el.contains(hit) && !hit.contains(el) && !(label && label.control === el) && !root) {
+  if (hit && !__shownIn(hit, el) && !__shownIn(el, hit) && !(label && label.control === el)) {
     throw new Error('Element is covered by <' + hit.tagName.toLowerCase() +
       (hit.id ? ' id="' + hit.id + '"' : '') +
       (typeof hit.className === 'string' && hit.className ? ' class="' + hit.className + '"' : '') + '>.');
@@ -134,10 +138,12 @@ function __isScrolled() {
 // Scrolls as little as possible, or to the top when that shows the element.
 function __aim(el, preferTop) {
   __unshield();
-  var before = scrollX + ',' + scrollY;
+  var view = __view(el);
+  function scrolls() { return [scrollX, scrollY, view.scrollX, view.scrollY].join(); }
+  var before = scrolls();
   if (preferTop && (scrollX || scrollY)) {
-    var r = el.getBoundingClientRect();
-    if (r.bottom + scrollY < innerHeight && r.right + scrollX < innerWidth) {
+    var r = __inPage(el, el.getBoundingClientRect());
+    if (r.y + r.height + scrollY < innerHeight && r.x + r.width + scrollX < innerWidth) {
       scrollTo({left: 0, top: 0, behavior: 'instant'});
     }
   }
@@ -150,21 +156,10 @@ function __aim(el, preferTop) {
     }
   }
   var p = point();
-  var settled = scrollX + ',' + scrollY === before ? Promise.resolve() : __drawn().then(function () { p = point(); });
+  var settled = scrolls() === before ? Promise.resolve() : __drawn().then(function () { p = point(); });
   return settled.then(function () {
     return {x: Math.round(p.x), y: Math.round(p.y), scrolled: __isScrolled()};
   });
-}
-
-// The element at a point, looking into shadow roots.
-function __hit(x, y) {
-  var el = document.elementFromPoint(x, y), inner;
-  while (el && el.shadowRoot && (inner = el.shadowRoot.elementFromPoint(x, y)) && inner !== el) el = inner;
-  return el;
-}
-
-function __isFrame(el) {
-  return !!el && /^I?FRAME$/.test(el.tagName);
 }
 
 var __TAP_EVENTS = ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'touchcancel',
@@ -187,37 +182,42 @@ var __TAP_LIMIT = 15000;
 // sees nothing.
 function __watchTap(x, y) {
   __unshield();
-  window.__safariDevToolsTap = {x: x, y: y, touches: 0, missed: 0, click: false, dblclick: false, block: false,
-    until: performance.now() + __TAP_LIMIT};
-  if (!window.__safariDevToolsTapInitialized) {
-    window.__safariDevToolsTapInitialized = true;
-    __TAP_EVENTS.forEach(function (type) {
-      window.addEventListener(type, function (e) {
-        var t = window.__safariDevToolsTap;
-        if (!t || !e.isTrusted) return;
-        var off = Math.abs(e.clientX - t.x) > 5 || Math.abs(e.clientY - t.y) > 5;
-        var isClick = /click$/.test(type);
-        if (!off && isClick) t[type] = true;
-        // Never get in the way of a person once the tap is over.
-        if (e.timeStamp > t.until) return;
-        if (type === 'pointerdown') {
-          t.block = off;
-          if (off) t.missed++;
-          else t.touches++;
-        }
-        // Clicks without detail come from the keyboard.
-        if (t.block || (isClick && e.detail && off)) {
-          e.stopImmediatePropagation();
-          if (e.cancelable) e.preventDefault();
-        }
-      }, {capture: true, passive: false});
-    });
-  }
-  var el = __hit(x, y);
+  window.__safariDevToolsTap = {touches: 0, missed: 0, click: false, dblclick: false, block: false,
+    until: performance.timeOrigin + performance.now() + __TAP_LIMIT};
+  var at = __at(x, y);
+  __watchTapIn(window, x, y);
+  if (at.el && __view(at.el) !== window) __watchTapIn(__view(at.el), at.x, at.y);
   // A closed shadow root may hide an iframe.
-  var hidden = !!el && el.tagName.includes('-') && !el.shadowRoot;
+  var hidden = !!at.el && at.el.tagName.includes('-') && !at.el.shadowRoot;
   return __drawn().then(function () {
-    return __isFrame(el) ? 'frame' : hidden ? 'hidden' : 'page';
+    return __isFrame(at.el) ? 'frame' : hidden ? 'hidden' : 'page';
+  });
+}
+
+function __watchTapIn(view, x, y) {
+  view.__safariDevToolsTapAt = {x: x, y: y};
+  if (view.__safariDevToolsTapInitialized) return;
+  view.__safariDevToolsTapInitialized = true;
+  __TAP_EVENTS.forEach(function (type) {
+    view.addEventListener(type, function (e) {
+      var t = window.__safariDevToolsTap, at = view.__safariDevToolsTapAt;
+      if (!t || !e.isTrusted) return;
+      var off = Math.abs(e.clientX - at.x) > 5 || Math.abs(e.clientY - at.y) > 5;
+      var isClick = /click$/.test(type);
+      if (!off && isClick) t[type] = true;
+      // Never get in the way of a person once the tap is over.
+      if (view.performance.timeOrigin + e.timeStamp > t.until) return;
+      if (type === 'pointerdown') {
+        t.block = off;
+        if (off) t.missed++;
+        else t.touches++;
+      }
+      // Clicks without detail come from the keyboard.
+      if (t.block || (isClick && e.detail && off)) {
+        e.stopImmediatePropagation();
+        if (e.cancelable) e.preventDefault();
+      }
+    }, {capture: true, passive: false});
   });
 }
 
@@ -252,10 +252,10 @@ function __shield() {
 }
 
 function __touch(el, type, x, y) {
-  var t = new Touch({identifier: 1, target: el, clientX: x, clientY: y, pageX: x + scrollX, pageY: y + scrollY});
+  var t = new Touch({identifier: 1, target: el, clientX: x, clientY: y, pageX: x + __view(el).scrollX, pageY: y + __view(el).scrollY});
   var on = type === 'touchend' ? [] : [t];
   return el.dispatchEvent(new TouchEvent(type, {
-    bubbles: true, cancelable: true, composed: true, view: window,
+    bubbles: true, cancelable: true, composed: true, view: __view(el),
     touches: on, targetTouches: on, changedTouches: [t]
   }));
 }
@@ -276,13 +276,6 @@ function __touchDrag(from, to) {
   return __touch(from, 'touchend', b.x, b.y) && proceed;
 }
 
-// What typing would reach.
-function __focused() {
-  var el = document.activeElement;
-  while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
-  return el;
-}
-
 function __isTextField(el) {
   if (!el || el.disabled || el.readOnly) return false;
   return el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' &&
@@ -298,11 +291,13 @@ function __focusKind() {
 // The events of a tap, in the order Safari sends them.
 function __scriptTap(x, y, twice) {
   __unshield();
-  var el = __hit(x, y);
+  var target = __at(x, y), el = target.el;
   if (!el) throw new Error('There is nothing at these coordinates.');
   if (__isFrame(el)) {
-    throw new Error('An iframe cannot be tapped on a scrolled page. Open the address of the iframe with navigate_page instead.');
+    throw new Error('This iframe cannot be tapped on a scrolled page. Open the address of the iframe with navigate_page instead.');
   }
+  x = target.x;
+  y = target.y;
   var at = {clientX: x, clientY: y};
   var finger = Object.assign({pointerType: 'touch', pointerId: 1, isPrimary: true}, at);
   for (var n = 1; n <= (twice ? 2 : 1); n++) {
@@ -315,12 +310,24 @@ function __scriptTap(x, y, twice) {
     if (__mouse(el, 'mousedown', Object.assign({detail: n, buttons: 1}, at))) {
       var focus = el.closest('input,textarea,select,button,a[href],[tabindex],[contenteditable]');
       if (focus) focus.focus({preventScroll: true});
-      else if (document.activeElement) document.activeElement.blur();
+      else if (__focused()) __focused().blur();
     }
     __mouse(el, 'mouseup', Object.assign({detail: n}, at));
     __mouse(el, 'click', Object.assign({detail: n}, at));
     if (n === 2) __mouse(el, 'dblclick', Object.assign({detail: 2}, at));
   }
+}
+
+// Presses a key that Safari's own server would type as a word.
+function __moveKey(key) {
+  if (__edit(key)) return;
+  var el = __focused() || document.body, view = __view(el);
+  var init = {key: key, code: key, bubbles: true, cancelable: true, composed: true};
+  if (el.dispatchEvent(new KeyboardEvent('keydown', init))) {
+    var page = view.innerHeight * 0.9, all = view.document.documentElement.scrollHeight;
+    view.scrollBy({top: {Home: -all, End: all, PageUp: -page, PageDown: page}[key], behavior: 'instant'});
+  }
+  el.dispatchEvent(new KeyboardEvent('keyup', init));
 }
 
 // Presses a key that edits text. Returns false when there is nothing to edit.
@@ -335,8 +342,8 @@ function __edit(key) {
   if (!command && (!moves[key] || (field && /^Arrow(Up|Down)$/.test(key)))) return false;
   var init = {key: key === 'Space' ? ' ' : key, code: key, bubbles: true, cancelable: true, composed: true};
   if (el.dispatchEvent(new KeyboardEvent('keydown', init))) {
-    if (command) document.execCommand(command, false, key === 'Space' ? ' ' : undefined);
-    else getSelection().modify('move', moves[key], /^Arrow(Up|Down)$/.test(key) ? 'line' : key.indexOf('Arrow') ? 'lineboundary' : 'character');
+    if (command) el.ownerDocument.execCommand(command, false, key === 'Space' ? ' ' : undefined);
+    else el.ownerDocument.getSelection().modify('move', moves[key], /^Arrow(Up|Down)$/.test(key) ? 'line' : key.indexOf('Arrow') ? 'lineboundary' : 'character');
   }
   el.dispatchEvent(new KeyboardEvent('keyup', init));
   return true;

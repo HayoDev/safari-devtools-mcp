@@ -9,6 +9,7 @@
 
 import {readFile, stat} from 'node:fs/promises';
 import {basename, extname} from 'node:path';
+import {DOM_SCRIPT} from './injected/dom.js';
 import {INPUT_SCRIPT} from './injected/input.js';
 import {SNAPSHOT_SCRIPT} from './injected/snapshot.js';
 import type {
@@ -94,15 +95,6 @@ export function normalizeUrl(url: string): string {
   );
   return `${isLocal ? 'http' : 'https'}://${url}`;
 }
-
-/** Page-side helper that resolves a snapshot uid or fails with advice. */
-export const FIND_ELEMENT = `
-function __find(uid) {
-  var el = document.querySelector('[data-safari-uid="' + CSS.escape(uid) + '"]');
-  if (!el) throw new Error('No element with uid "' + uid + '" on this page. Take a new snapshot.');
-  return el;
-}
-`;
 
 const SELECT_OPTION = `
 function __selectOption(select, value, label) {
@@ -219,13 +211,13 @@ export abstract class BrowserDriver {
     body: string,
     ...args: unknown[]
   ): Promise<T> {
-    return this.execute<T>(`${FIND_ELEMENT}${INPUT_SCRIPT}\n${body}`, ...args);
+    return this.execute<T>(`${DOM_SCRIPT}${INPUT_SCRIPT}\n${body}`, ...args);
   }
 
   /** Fills an element through page scripts. */
   protected async fillByScript(uid: string, value: string): Promise<void> {
     const isSelect = await this.execute<boolean>(
-      `${FIND_ELEMENT}return __find(arguments[0]).tagName === 'SELECT';`,
+      `${DOM_SCRIPT}return __find(arguments[0]).tagName === 'SELECT';`,
       uid,
     );
     if (isSelect) {
@@ -253,7 +245,7 @@ export abstract class BrowserDriver {
 
   async evaluateScript(fn: string, uids: string[] = []): Promise<string> {
     const result = await this.execute<string | null>(
-      `${FIND_ELEMENT}
+      `${DOM_SCRIPT}
       var els = Array.prototype.slice.call(arguments).map(__find);
       return JSON.stringify(await (${fn}\n).apply(null, els));`,
       ...uids,
@@ -272,20 +264,33 @@ export abstract class BrowserDriver {
     return this.execute<string>('return location.href;');
   }
 
-  /** Resolves once no nodes were added or removed for a moment. */
+  /**
+   * Resolves once no nodes were added or removed for a moment, and iframes that
+   * started to load have loaded.
+   */
   protected async waitForQuietDom(quiet = 60, max = 600): Promise<void> {
     try {
       await this.execute(
-        `var quiet = arguments[0], max = arguments[1];
+        `${DOM_SCRIPT}
+        var quiet = arguments[0], max = arguments[1];
         return new Promise(function (resolve) {
-          var observer;
-          function done() { observer.disconnect(); resolve(true); }
+          var observer, start = performance.now();
+          function done() {
+            // A download looks like an iframe that never loads.
+            var loading = performance.now() - start < 3000 &&
+              Array.from(window.__safariDevToolsFrames || []).some(function (f) { return f.isConnected; });
+            if (loading) return void setTimeout(done, quiet);
+            observer.disconnect();
+            resolve(true);
+          }
           var timer = setTimeout(done, quiet);
           observer = new MutationObserver(function () {
             clearTimeout(timer);
             timer = setTimeout(done, quiet);
           });
-          observer.observe(document, {childList: true, subtree: true});
+          __eachRoot(document, function (root) {
+            observer.observe(root, {childList: true, subtree: true});
+          });
           setTimeout(done, max);
         });`,
         quiet,
@@ -301,11 +306,20 @@ export abstract class BrowserDriver {
   protected async markDocument(): Promise<string> {
     const mark = `m${Date.now()}${Math.random()}`;
     await this.execute(
-      `window.__safariDevToolsMark = arguments[0];
+      `${DOM_SCRIPT}
+      window.__safariDevToolsMark = arguments[0];
       window.__safariDevToolsUnloading = false;
       window.addEventListener('beforeunload', function () {
         window.__safariDevToolsUnloading = true;
-      }, {once: true});`,
+      }, {once: true});
+      // Iframes that are loading another page.
+      var loading = window.__safariDevToolsFrames = new Set();
+      __queryAll('iframe,frame').filter(__frameDoc).forEach(function (frame) {
+        frame.contentWindow.addEventListener('beforeunload', function () {
+          loading.add(frame);
+          frame.addEventListener('load', function () { loading.delete(frame); }, {once: true});
+        }, {once: true});
+      });`,
       mark,
     );
     return mark;
@@ -351,10 +365,17 @@ export abstract class BrowserDriver {
   /** Starts watching for the event an input action should cause. */
   protected async expectEvent(type: string): Promise<void> {
     await this.execute(
-      `window.__safariDevToolsLanded = false;
-      window.addEventListener(arguments[0], function () {
+      `${DOM_SCRIPT}
+      window.__safariDevToolsLanded = false;
+      // One function, so that waiting again does not add another listener.
+      window.__safariDevToolsLand = window.__safariDevToolsLand || function () {
         window.__safariDevToolsLanded = true;
-      }, {capture: true, once: true});`,
+      };
+      var type = arguments[0];
+      __eachRoot(document, function (root) {
+        if (root.host) return;
+        root.defaultView.addEventListener(type, window.__safariDevToolsLand, {capture: true, once: true});
+      });`,
       type,
     );
   }
@@ -440,7 +461,7 @@ export abstract class BrowserDriver {
 
   async takeSnapshot(verbose = false): Promise<SnapshotNode> {
     return this.execute<SnapshotNode>(
-      `${SNAPSHOT_SCRIPT}\nreturn __safariDevToolsTakeSnapshot(arguments[0]);`,
+      `${DOM_SCRIPT}${SNAPSHOT_SCRIPT}\nreturn __safariDevToolsTakeSnapshot(arguments[0]);`,
       verbose,
     );
   }
@@ -454,7 +475,7 @@ export abstract class BrowserDriver {
       throw new Error('Provide a value or a label.');
     }
     await this.execute(
-      `${FIND_ELEMENT}${SELECT_OPTION}
+      `${DOM_SCRIPT}${SELECT_OPTION}
       var select = __find(arguments[0]);
       if (select.tagName !== 'SELECT') throw new Error('Element is not a <select>');
       __selectOption(select, arguments[1], arguments[2]);`,
@@ -476,13 +497,13 @@ export abstract class BrowserDriver {
       );
     }
     await this.execute(
-      `${FIND_ELEMENT}
+      `${DOM_SCRIPT}
       var el = __find(arguments[0]);
       if (el.tagName !== 'INPUT' || el.type !== 'file') throw new Error('Element is not a file input.');
       if (el.disabled) throw new Error('Element is disabled.');
       var bytes = Uint8Array.from(atob(arguments[3]), function (c) { return c.charCodeAt(0); });
-      var data = new DataTransfer();
-      data.items.add(new File([bytes], arguments[1], {type: arguments[2]}));
+      var view = __view(el), data = new view.DataTransfer();
+      data.items.add(new view.File([bytes], arguments[1], {type: arguments[2]}));
       el.files = data.files;
       el.dispatchEvent(new Event('input', {bubbles: true}));
       el.dispatchEvent(new Event('change', {bubbles: true}));`,
@@ -498,8 +519,8 @@ export abstract class BrowserDriver {
     properties: string[],
   ): Promise<Record<string, string>> {
     return this.execute<Record<string, string>>(
-      `${FIND_ELEMENT}
-      var cs = getComputedStyle(__find(arguments[0]));
+      `${DOM_SCRIPT}
+      var el = __find(arguments[0]), cs = __view(el).getComputedStyle(el);
       var result = {};
       arguments[1].forEach(function (p) { result[p] = cs.getPropertyValue(p); });
       return result;`,
@@ -512,7 +533,8 @@ export abstract class BrowserDriver {
 
   async getPageContent(): Promise<{title: string; url: string; text: string}> {
     return this.execute(
-      `var t = (document.body || document.documentElement).innerText || '';
+      `${DOM_SCRIPT}
+      var t = __texts().join('\\n');
       return {
         title: document.title,
         url: location.href,
@@ -527,7 +549,8 @@ export abstract class BrowserDriver {
 
   async extractLinks(): Promise<{href: string; text: string; rel: string}[]> {
     return this.execute(
-      `return Array.from(document.querySelectorAll('a[href]')).map(function (a) {
+      `${DOM_SCRIPT}
+      return __queryAll('a[href]').map(function (a) {
         return {
           href: a.href,
           text: (a.textContent || '').trim().substring(0, 200),
@@ -562,7 +585,7 @@ export abstract class BrowserDriver {
 
   async scrollToElement(uid: string): Promise<void> {
     await this.execute(
-      `${FIND_ELEMENT}
+      `${DOM_SCRIPT}
       __find(arguments[0]).scrollIntoView({behavior: 'instant', block: 'center'});`,
       uid,
     );
@@ -651,16 +674,17 @@ export abstract class BrowserDriver {
       let matched: string | null = null;
       try {
         matched = await this.execute<string | null>(
-          `var texts = arguments[0], selector = arguments[1], visible = arguments[2];
+          `${DOM_SCRIPT}
+          var texts = arguments[0], selector = arguments[1], visible = arguments[2];
           if (texts) {
-            var body = document.body ? document.body.innerText : '';
+            var body = __texts().join('\\n');
             var hit = texts.find(function (t) { return body.includes(t); });
             return hit === undefined ? null : 'Text "' + hit + '" found.';
           }
           if (selector) {
-            var ok = Array.from(document.querySelectorAll(selector)).some(function (el) {
+            var ok = __queryAll(selector).some(function (el) {
               if (!visible) return true;
-              var s = getComputedStyle(el), r = el.getBoundingClientRect();
+              var s = __view(el).getComputedStyle(el), r = el.getBoundingClientRect();
               return s.visibility !== 'hidden' && s.opacity !== '0' && r.width > 0 && r.height > 0;
             });
             return ok ? 'Selector "' + selector + '" ' + (visible ? 'is visible.' : 'found.') : null;

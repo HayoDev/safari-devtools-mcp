@@ -25,6 +25,7 @@ First [turn on remote automation in Safari](#safari-setup). For other clients, s
 
 - **Real iPhone and iPad Safari**: resizing a desktop browser does not show Safari's toolbar, safe areas or touch behavior. Your agent switches between the Mac, simulators and a connected device in one session
 - **Chrome-compatible tools**: `take_snapshot`, `click`, `fill_form`, `list_network_requests` and the rest work like their Chrome namesakes
+- **Sees inside web components and iframes**: snapshots, clicks and typing work in open shadow DOM and same-origin iframes
 - **Fewer steps for the agent**: input tools report navigation, dialogs, new pages and new console errors, and can return a fresh snapshot in the same call
 - **iOS and WebKit checks**: viewport, safe areas, home screen readiness and CSS support
 - **Works on older Safari too**: Safari 26 and earlier use a built-in WebDriver engine
@@ -235,7 +236,7 @@ What is different on iOS:
 - There is no hover, right-click, resizing or full-page screenshot.
 - Console messages and requests from before the page finished loading are not recorded.
 - On a scrolled page, some iOS versions put real taps in the wrong place. The server detects this and sends the tap by script instead, and says so. Popups do not open that way.
-- Drags are sent by script, and typing inside an iframe is not possible.
+- Drags are sent by script.
 
 ## Prompts (skills)
 
@@ -373,6 +374,8 @@ BrowserDriver: snapshots, waits, storage, styles (page JavaScript)
 
 - **macOS only**, and Safari needs a visible window. There is no headless mode.
 - **PNG only** for screenshots.
+- **Iframes from another origin**, such as payment forms, cannot be read. The snapshot marks them as `not readable`. To test one, open its address with `navigate_page`.
+- **Closed shadow DOM** is not visible, and the snapshot cannot tell that it is there.
 
 Safari 27+ (`native`):
 
@@ -385,7 +388,7 @@ Older Safari (`webdriver`):
 
 - Only one session at a time.
 - Console messages logged while the page loads are missed. Requests from that time are listed without headers or status.
-- No full-page screenshots.
+- No full-page screenshots, and no screenshots of single elements inside a component or an iframe.
 
 ## Credits
 
