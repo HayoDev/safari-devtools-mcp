@@ -9,7 +9,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {promisify} from 'node:util';
 import {z} from 'zod';
-import {DialogOpenError, sleep} from './BrowserDriver.js';
+import {DialogOpenError} from './BrowserDriver.js';
 
 const run = promisify(execFile);
 
@@ -179,6 +179,10 @@ export interface DeviceTools<T> {
   list?: () => Promise<DeviceList>;
   boot?: (udid: string) => Promise<void>;
   shutdown?: (udid: string) => Promise<void>;
+  /** How long changing the device waits for earlier calls, in ms. */
+  switchWait?: number;
+  /** How long other calls wait for earlier ones, in ms. */
+  callWait?: number;
 }
 
 async function bootSimulator(udid: string): Promise<void> {
@@ -197,11 +201,13 @@ export class Devices<T extends DeviceSession> {
   private active: {device: Device; session: T} | null = null;
   private onMac = true;
   private booted = new Set<string>();
-  /** Calls that must not overlap, in order. */
+  /** Settles when the calls before the next one are done. */
   private queue: Promise<unknown> = Promise.resolve();
-  private queued = 0;
-  /** Calls on the Mac, which may overlap. */
-  private running = new Set<Promise<unknown>>();
+  /** Calls that are queued or running one at a time. */
+  private waiting = new Set<symbol>();
+  /** An earlier call did not return, so its session cannot be trusted. */
+  private stuck = false;
+  private closed = false;
   private readonly tools: Required<DeviceTools<T>>;
 
   constructor(
@@ -212,6 +218,8 @@ export class Devices<T extends DeviceSession> {
       list: listDevices,
       boot: bootSimulator,
       shutdown: shutdownSimulator,
+      switchWait: 15_000,
+      callWait: 60_000,
       ...tools,
     };
   }
@@ -226,27 +234,46 @@ export class Devices<T extends DeviceSession> {
    * changed, calls run one at a time and in order. A tap needs the page to
    * itself, and no call may land on the wrong device.
    */
-  run<R>(tool: (session: T) => Promise<R>, exclusive = false): Promise<R> {
-    if (!exclusive && this.queued === 0 && this.current === this.mac) {
-      const call = tool(this.mac);
-      const done = call.then(
-        () => undefined,
-        () => undefined,
-      );
-      this.running.add(done);
-      void done.then(() => this.running.delete(done));
-      return call;
-    }
-    this.queued++;
-    const call = this.queue.then(async () => {
-      await Promise.all(this.running);
+  run<R>(
+    tool: (session: T) => Promise<R>,
+    turn: 'share' | 'switch' | 'any' = 'share',
+  ): Promise<R> {
+    const onMac = this.waiting.size === 0 && this.current === this.mac;
+    if (turn === 'any' || (turn === 'share' && onMac)) {
       return tool(this.current);
-    });
-    this.queue = call.then(
-      () => this.queued--,
-      () => this.queued--,
+    }
+    const id = Symbol();
+    this.waiting.add(id);
+    const before = this.queue;
+    const call = this.takeTurn(before, id, tool, turn === 'switch');
+    const done = call.then(
+      () => this.waiting.delete(id),
+      () => this.waiting.delete(id),
     );
+    // Switching is the way out when a call never returns, so what comes after
+    // it does not wait for that call.
+    this.queue = turn === 'switch' ? done : Promise.all([before, done]);
     return call;
+  }
+
+  private async takeTurn<R>(
+    before: Promise<unknown>,
+    id: symbol,
+    tool: (session: T) => Promise<R>,
+    switching: boolean,
+  ): Promise<R> {
+    const {switchWait, callWait} = this.tools;
+    const free = await within(before, switching ? switchWait : callWait);
+    if (!free && !switching) {
+      throw new Error(
+        'An earlier call is still running on this device. If it does not finish, call select_device with "mac", then select the device again.',
+      );
+    }
+    if (!free) {
+      this.stuck = true;
+      this.waiting = new Set([...this.waiting].filter(w => w === id));
+    }
+    return tool(this.current);
   }
 
   async describe(): Promise<string> {
@@ -268,7 +295,7 @@ export class Devices<T extends DeviceSession> {
 
   /**
    * Switches to a device, or back to "mac". Returns what is selected. Call it
-   * through `run()` with `exclusive`.
+   * through `run()` as a `switch`.
    */
   async select(query: string): Promise<string> {
     if (/^mac( safari)?$/i.test(query.trim())) {
@@ -276,16 +303,21 @@ export class Devices<T extends DeviceSession> {
       return 'Mac Safari is selected.';
     }
     const device = await this.find(query);
-    if (!this.active || !isSame(this.active.device, device)) {
+    if (this.stuck || !this.active || !isSame(this.active.device, device)) {
       // Safari drives one iOS device at a time.
       await this.closeActive();
     }
     let dialog = '';
     try {
       if (!this.active && device.kind === 'simulator' && device.udid) {
+        this.checkOpen();
         if (!device.booted) this.booted.add(device.udid);
         await this.tools.boot(device.udid);
+        if (this.closed && !device.booted) {
+          await this.tools.shutdown(device.udid);
+        }
       }
+      this.checkOpen();
       this.active ??= {device, session: this.tools.create(device)};
       // Starts the session, so that problems show up here.
       await this.active.session.getCurrentUrl();
@@ -300,6 +332,10 @@ export class Devices<T extends DeviceSession> {
     }
     this.onMac = false;
     return `${describeDevice({...device, booted: false}, [])} is selected.${dialog}`;
+  }
+
+  private checkOpen(): void {
+    if (this.closed) throw new Error('The server is stopping.');
   }
 
   private async find(query: string): Promise<Device> {
@@ -317,17 +353,41 @@ export class Devices<T extends DeviceSession> {
     const {active} = this;
     this.active = null;
     this.onMac = true;
-    await active?.session.close();
+    this.stuck = false;
+    // A device that went away may never answer.
+    if (active) await within(active.session.close(), 5000);
   }
 
   async close(): Promise<void> {
+    this.closed = true;
+    if (!this.active && this.booted.size === 0) {
+      await this.mac.close();
+      return;
+    }
     // Clients may kill this process a few seconds after asking it to stop, so
     // a session that is slow to end must not keep simulators running.
     const sessions = Promise.allSettled([this.closeActive(), this.mac.close()]);
-    await Promise.race([sessions, sleep(1500)]);
+    await within(sessions, 1500);
     await Promise.allSettled([...this.booted].map(this.tools.shutdown));
     this.booted.clear();
-    await Promise.race([sessions, sleep(1000)]);
+    await within(sessions, 1000);
+  }
+}
+
+/** Waits for a promise, but not longer than `ms`. Returns whether it settled. */
+async function within(promise: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<boolean>(resolve => {
+    timer = setTimeout(resolve, ms, false);
+  });
+  const settled = promise.then(
+    () => true,
+    () => true,
+  );
+  try {
+    return await Promise.race([settled, late]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

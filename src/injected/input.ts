@@ -133,6 +133,7 @@ function __isScrolled() {
 
 // Scrolls as little as possible, or to the top when that shows the element.
 function __aim(el, preferTop) {
+  __unshield();
   var before = scrollX + ',' + scrollY;
   if (preferTop && (scrollX || scrollY)) {
     var r = el.getBoundingClientRect();
@@ -185,6 +186,7 @@ var __TAP_LIMIT = 15000;
 // from the page. Returns whether the tap may go to an iframe, where the page
 // sees nothing.
 function __watchTap(x, y) {
+  __unshield();
   window.__safariDevToolsTap = {x: x, y: y, touches: 0, missed: 0, click: false, dblclick: false, block: false,
     until: performance.now() + __TAP_LIMIT};
   if (!window.__safariDevToolsTapInitialized) {
@@ -220,7 +222,12 @@ function __watchTap(x, y) {
 }
 
 // Covers the page, so that a test touch cannot set anything off.
+function __unshield() {
+  if (window.__safariDevToolsShield) window.__safariDevToolsShield.remove();
+}
+
 function __shield() {
+  __unshield();
   var root = document.documentElement;
   var cover = document.createElement('div');
   cover.style.cssText = 'position:absolute;left:0;top:0;opacity:0;z-index:2147483647;width:' +
@@ -236,8 +243,9 @@ function __shield() {
   }
   __TAP_EVENTS.forEach(function (t) { window.addEventListener(t, swallow, {capture: true, passive: false}); });
   root.appendChild(cover);
-  // Also when a dialog keeps us from doing it.
-  setTimeout(state.remove, 1500);
+  // In case a dialog keeps us from doing it. Late, because a busy page gets
+  // the touch late.
+  setTimeout(state.remove, 15000);
   window.__safariDevToolsShield = state;
   var target = {x: Math.round(innerWidth / 2), y: Math.round(innerHeight / 2)};
   return __drawn().then(function () { return target; });
@@ -253,6 +261,7 @@ function __touch(el, type, x, y) {
 }
 
 // A finger moving from one element to another. Touch events stay on the first.
+// Returns whether the page left the default action alone.
 function __touchDrag(from, to) {
   from.scrollIntoView({behavior: 'instant', block: 'center'});
   function middle(el) {
@@ -260,23 +269,35 @@ function __touchDrag(from, to) {
     return {x: r.x + r.width / 2, y: r.y + r.height / 2};
   }
   var a = middle(from), b = middle(to);
-  __touch(from, 'touchstart', a.x, a.y);
+  var proceed = __touch(from, 'touchstart', a.x, a.y);
   for (var i = 1; i <= 5; i++) {
-    __touch(from, 'touchmove', a.x + (b.x - a.x) * i / 5, a.y + (b.y - a.y) * i / 5);
+    proceed = __touch(from, 'touchmove', a.x + (b.x - a.x) * i / 5, a.y + (b.y - a.y) * i / 5) && proceed;
   }
-  __touch(from, 'touchend', b.x, b.y);
+  return __touch(from, 'touchend', b.x, b.y) && proceed;
 }
 
 // What typing would reach.
-function __focusKind() {
+function __focused() {
   var el = document.activeElement;
   while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement;
+  return el;
+}
+
+function __isTextField(el) {
+  if (!el || el.disabled || el.readOnly) return false;
+  return el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' &&
+    !/^(button|submit|reset|image|checkbox|radio|range|color|file)$/.test(el.type));
+}
+
+function __focusKind() {
+  var el = __focused();
   if (__isFrame(el)) return 'frame';
-  return el && (el.isContentEditable || /^(INPUT|TEXTAREA)$/.test(el.tagName)) ? 'text' : 'other';
+  return __isTextField(el) ? 'text' : 'other';
 }
 
 // The events of a tap, in the order Safari sends them.
 function __scriptTap(x, y, twice) {
+  __unshield();
   var el = __hit(x, y);
   if (!el) throw new Error('There is nothing at these coordinates.');
   if (__isFrame(el)) {
@@ -304,11 +325,10 @@ function __scriptTap(x, y, twice) {
 
 // Presses a key that edits text. Returns false when there is nothing to edit.
 function __edit(key) {
-  var el = document.activeElement;
-  if (!el) return false;
+  var el = __focused();
+  if (!__isTextField(el)) return false;
   var area = el.tagName === 'TEXTAREA', rich = el.isContentEditable;
-  var field = el.tagName === 'INPUT' && !/^(button|submit|reset|image|checkbox|radio|range|color|file)$/.test(el.type);
-  if (!area && !rich && !field) return false;
+  var field = !area && !rich;
   var command = {Backspace: 'delete', Delete: 'forwardDelete', Space: 'insertText',
     Enter: area ? 'insertLineBreak' : rich ? 'insertParagraph' : null}[key];
   var moves = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'left', End: 'right'};

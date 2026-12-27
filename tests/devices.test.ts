@@ -154,6 +154,8 @@ function setup(
     shutdown: async udid => {
       log.push(`shutdown ${udid}`);
     },
+    switchWait: 50,
+    callWait: 20,
     create: d => {
       log.push(`create ${d.name} ${d.udid ?? 'no udid'}`);
       return session(d.name);
@@ -251,9 +253,9 @@ describe('Devices', () => {
     const {devices} = setup();
     const where = () => devices.run(s => s.getCurrentUrl());
     const [, phone, , mac] = await Promise.all([
-      devices.run(() => devices.select('iPhone 17'), true),
+      devices.run(() => devices.select('iPhone 17'), 'switch'),
       where(),
-      devices.run(() => devices.select('mac'), true),
+      devices.run(() => devices.select('mac'), 'switch'),
       where(),
     ]);
     assert.deepStrictEqual([phone, mac], ['iPhone 17', 'mac']);
@@ -271,7 +273,7 @@ describe('Devices', () => {
       });
     await Promise.all([call(), call(), call()]);
     assert.strictEqual(most, 3);
-    await devices.run(() => devices.select('iPhone 17'), true);
+    await devices.run(() => devices.select('iPhone 17'), 'switch');
     most = 0;
     await Promise.all([call(), call(), call()]);
     assert.strictEqual(most, 1);
@@ -286,5 +288,43 @@ describe('Devices', () => {
     await devices.close();
     assert.ok(log.includes('shutdown iPhone 17-udid'));
     assert.ok(Date.now() - started < 3500);
+  });
+
+  it('gets away from a call that never returns', async () => {
+    const {devices, log, mac} = setup();
+    await devices.select('iPhone 17');
+    void devices.run(() => new Promise(() => undefined));
+    await assert.rejects(
+      devices.run(s => s.getCurrentUrl()),
+      /earlier call is still running/,
+    );
+    // Listing does not wait at all.
+    await devices.run(() => devices.describe(), 'any');
+    await devices.run(() => devices.select('mac'), 'switch');
+    assert.strictEqual(devices.current, mac);
+    assert.strictEqual(await devices.run(s => s.getCurrentUrl()), 'mac');
+    // The stuck session is replaced, not reused.
+    await devices.run(() => devices.select('iPhone 17'), 'switch');
+    assert.ok(log.includes('close iPhone 17'));
+    assert.strictEqual(await devices.run(s => s.getCurrentUrl()), 'iPhone 17');
+  });
+
+  it('is not held up by a Mac call that never returns', async () => {
+    const {devices} = setup();
+    void devices.run(() => new Promise(() => undefined));
+    assert.strictEqual(await devices.run(s => s.getCurrentUrl()), 'mac');
+    await devices.run(() => devices.select('iPhone 17'), 'switch');
+    assert.strictEqual(await devices.run(s => s.getCurrentUrl()), 'iPhone 17');
+  });
+
+  it('does not start a device while stopping', async () => {
+    const {devices, log} = setup();
+    const selecting = devices.select('iPhone 17');
+    await devices.close();
+    await assert.rejects(selecting, /server is stopping/);
+    assert.ok(!log.some(l => l.startsWith('create')));
+    const boots = log.filter(l => l.startsWith('boot')).length;
+    const stops = log.filter(l => l.startsWith('shutdown')).length;
+    assert.ok(stops >= boots);
   });
 });

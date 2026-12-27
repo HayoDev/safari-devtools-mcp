@@ -586,6 +586,37 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
       assert.match(await js('() => window.n'), /\n1\n/);
     });
 
+    it('does not hang on a page that draws slowly', async () => {
+      await call('navigate_page', {url: `${base}/taps`});
+      const target = {uid: await uid('Touch only')};
+      await js(`() => { (function slow() { const end = performance.now() + 170;
+        while (performance.now() < end); requestAnimationFrame(slow); })(); }`);
+      const started = Date.now();
+      await call('click', target);
+      assert.ok(Date.now() - started < 12000);
+      assert.match(await js('() => window.k'), /\n1\n/);
+    });
+
+    it('edits fields inside components and leaves read-only ones', async () => {
+      await call('navigate_page', {url: `${base}/taps`});
+      await js(`() => { const root = xf.shadowRoot; root.innerHTML = '<input value="abc">';
+        root.querySelector('input').focus(); root.querySelector('input').setSelectionRange(3, 3); }`);
+      await call('press_key', {key: 'Backspace'});
+      assert.match(
+        await js('() => xf.shadowRoot.querySelector("input").value'),
+        /"ab"/,
+      );
+      await js('() => { nx.readOnly = true; nx.focus(); }');
+      assert.match(await call('type_text', {text: 'x'}), /not a text field/);
+    });
+
+    it('double taps something that opens a dialog', async () => {
+      await open();
+      const ask = {uid: await uid('Ask me'), dblClick: true};
+      assert.match(await call('click', ask), /A dialog opened/);
+      await call('handle_dialog', {action: 'dismiss'});
+    });
+
     it('keeps parallel calls apart', async () => {
       await call('navigate_page', {url: `${base}/taps`});
       const button = {uid: await uid('Tap me')};

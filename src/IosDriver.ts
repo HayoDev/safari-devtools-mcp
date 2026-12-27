@@ -21,6 +21,9 @@ const TAP_LIMIT_MS = 10_000;
 const UNCONFIRMED =
   'The tap could not be confirmed: the page is slow, or the target is an iframe or closed component. Check the result.';
 
+/** Keys that only do something inside a text field. */
+const EDITING_KEYS = /^(Backspace|Delete|Space|Home|End|Arrow(Left|Right))$/;
+
 /** Safari takes two taps closer together than this for a double tap. */
 const DOUBLE_TAP_MS = 400;
 
@@ -131,9 +134,9 @@ export class IosDriver extends SafariDriver {
   // ---- Taps ----
 
   override async clickElement(uid: string, dblClick = false): Promise<void> {
-    let at = await this.aim(uid);
+    let at = await this.aim(uid, this.aimsWhenScrolled === false);
     if (at.scrolled && !(await this.canAimWhenScrolled())) {
-      at = await this.aim(uid);
+      at = await this.aim(uid, true);
       if (at.scrolled) return this.tapByScript(at, dblClick);
     }
     await this.tap(at, dblClick);
@@ -153,16 +156,29 @@ export class IosDriver extends SafariDriver {
   }
 
   /** Brings an element into view and returns where to tap it. */
-  private async aim(uid: string): Promise<Point & {scrolled: boolean}> {
+  private async aim(
+    uid: string,
+    preferTop: boolean,
+  ): Promise<Point & {scrolled: boolean}> {
     return this.input(
       'return __aim(__find(arguments[0]), arguments[1]);',
       uid,
-      this.aimsWhenScrolled === false,
+      preferTop,
     );
   }
 
   /** One real touch. */
-  private async touch({x, y}: Point): Promise<void> {
+  private async touch(at: Point): Promise<void> {
+    try {
+      await this.sendTouch(at);
+    } catch (error) {
+      throw await this.asDialogError(error);
+    } finally {
+      this.lastTouch = Date.now();
+    }
+  }
+
+  private async sendTouch({x, y}: Point): Promise<void> {
     const driver = await this.ensureDriver();
     try {
       await driver.execute(
@@ -183,7 +199,6 @@ export class IosDriver extends SafariDriver {
     } finally {
       // Safari holds the finger down until the next command.
       await driver.actions().clear();
-      this.lastTouch = Date.now();
     }
   }
 
@@ -222,7 +237,7 @@ export class IosDriver extends SafariDriver {
       }
       const seen = await this.tapResult(dblClick);
       if (!seen) return;
-      const tooSlow = Date.now() - started > TAP_LIMIT_MS;
+      const tooSlow = Date.now() - started >= TAP_LIMIT_MS;
       if (seen.touches === 0 && (target === 'hidden' || tooSlow)) {
         this.notes.push(UNCONFIRMED);
         return;
@@ -250,7 +265,8 @@ export class IosDriver extends SafariDriver {
     dblClick: boolean,
     timeout = 450,
   ): Promise<{touches: number} | null> {
-    let start = Date.now();
+    const began = Date.now();
+    let start = began;
     let touches = 0;
     let lost: unknown = null;
     for (let last = false; ; ) {
@@ -277,11 +293,8 @@ export class IosDriver extends SafariDriver {
         lost = error;
       }
       // A page that is slow to answer is also slow to notice the tap.
-      if (Date.now() - asked > 150) {
-        start = Date.now();
-        last = false;
-      }
-      if (last) break;
+      if (last || Date.now() - began > (touches ? 3000 : TAP_LIMIT_MS)) break;
+      if (Date.now() - asked > 150) start = Date.now();
       await sleep(15);
       last = Date.now() - start >= timeout;
     }
@@ -294,14 +307,21 @@ export class IosDriver extends SafariDriver {
    * lands elsewhere or nowhere. Finds out with a touch the page cannot see.
    */
   private async canAimWhenScrolled(): Promise<boolean> {
+    if (this.aimsWhenScrolled !== null) return this.aimsWhenScrolled;
+    // A small scroll makes too little difference to tell.
+    const far = await this.execute<boolean>(
+      'return Math.abs(scrollX) + Math.abs(scrollY) >= 20;',
+    );
+    if (!far) return false;
     for (let n = 0; this.aimsWhenScrolled === null; n++) {
       const target = await this.input<Point>('return __shield();');
       let landed: Point | null = null;
       try {
         await this.touch(target);
-        for (let i = 0; i < 20 && !landed; i++) {
-          landed = await this.execute<Point | null>(
-            'return window.__safariDevToolsShield.landed;',
+        for (let i = 0; i <= 20 && !landed; i++) {
+          // The last look waits for the page, which may have been busy.
+          landed = await this.input<Point | null>(
+            `${i === 20 ? 'await __drawn();' : ''} return window.__safariDevToolsShield.landed;`,
           );
           if (!landed) await sleep(20);
         }
@@ -370,11 +390,14 @@ export class IosDriver extends SafariDriver {
     } else if (Array.from(key).length === 1) {
       await this.checkFocus();
       await this.input('__type(arguments[0]);', key);
-    } else if (
-      !(await this.input<boolean>('return __edit(arguments[0]);', key))
-    ) {
+    } else {
       // Keys sent by the driver reach the page, but do not edit text.
-      await super.pressKey(key);
+      if (EDITING_KEYS.test(key)) await this.checkFocus();
+      const edited = await this.input<boolean>(
+        'return __edit(arguments[0]);',
+        key,
+      );
+      if (!edited) await super.pressKey(key);
     }
   }
 
@@ -383,8 +406,8 @@ export class IosDriver extends SafariDriver {
   override async dragElement(fromUid: string, toUid: string): Promise<void> {
     await this.input(
       `var from = __find(arguments[0]), to = __find(arguments[1]);
-      __touchDrag(from, to);
-      __drag(from, to);`,
+      // A page that handled the touches gets no mouse events.
+      if (__touchDrag(from, to)) __drag(from, to);`,
       fromUid,
       toUid,
     );

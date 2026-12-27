@@ -12,7 +12,7 @@ export const tools = [
     description:
       'Choose where the other tools run: Mac Safari, an iOS simulator, or a paired iPhone or iPad. Call without device to list them.',
     slimDescription: 'List devices or switch to one.',
-    exclusive: true,
+    turn: params => (params.device === undefined ? 'any' : 'switch'),
     schema: {
       device: z
         .string()

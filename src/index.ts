@@ -113,7 +113,7 @@ export function createSafariMcpServer(options: ServerOptions = {}): {
         try {
           return await devices.run(
             session => tool.handler(params, session, devices),
-            tool.exclusive,
+            tool.turn?.(params),
           );
         } catch (error) {
           return {

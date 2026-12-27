@@ -22,8 +22,11 @@ export interface ToolDef<S extends ZodRawShape = ZodRawShape> {
   slimDescription?: string;
   /** The tool only reads, so clients may run it without asking. */
   readOnly?: boolean;
-  /** The tool changes the device, so no other call may overlap with it. */
-  exclusive?: boolean;
+  /**
+   * How the call queues on iOS. `switch` changes the device, `any` does not
+   * touch the session. By default calls run one at a time.
+   */
+  turn?: (params: z.infer<ZodObject<S>>) => 'share' | 'switch' | 'any';
   schema: S;
   handler: (
     params: z.infer<ZodObject<S>>,

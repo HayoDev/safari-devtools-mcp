@@ -101,11 +101,15 @@ export class SafariDriver extends BrowserDriver {
     try {
       return await driver.executeScript<T>(script, ...args);
     } catch (error) {
-      if (error instanceof webdriverError.UnexpectedAlertOpenError) {
-        throw new DialogOpenError((await this.openDialogMessage()) ?? '');
-      }
-      throw error;
+      throw await this.asDialogError(error);
     }
+  }
+
+  /** Turns the driver's error about an open dialog into ours. */
+  protected async asDialogError(error: unknown): Promise<unknown> {
+    return error instanceof webdriverError.UnexpectedAlertOpenError
+      ? new DialogOpenError((await this.openDialogMessage()) ?? '')
+      : error;
   }
 
   protected async find(uid: string): Promise<WebElement> {
