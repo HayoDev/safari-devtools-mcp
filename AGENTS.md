@@ -30,7 +30,8 @@ injected script also need an end-to-end run.
 - `src/devices.ts`: lists iOS devices and holds the current session
 - `src/IosDriver.ts`: Selenium engine for iOS. Read
   `docs/design/2026-12-27-ios-devices.md` before changing how it taps
-- `src/injected/`: scripts that run in the page
+- `src/injected/`: scripts that run in the page. Find elements with the helpers in
+  `dom.ts`, which also look inside components and iframes
 - `src/formatters/`: tool output
 - `skills/`: guides served as MCP prompts
 - `docs/design/`: why things are the way they are. Read

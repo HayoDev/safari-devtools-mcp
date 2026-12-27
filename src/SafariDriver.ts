@@ -15,11 +15,11 @@ import {stat} from 'node:fs/promises';
 import {
   BrowserDriver,
   DialogOpenError,
-  FIND_ELEMENT,
   MAX_SCRIPT_UPLOAD,
   PageIds,
 } from './BrowserDriver.js';
 import {CONSOLE_CAPTURE_SCRIPT} from './injected/console.js';
+import {DOM_SCRIPT} from './injected/dom.js';
 import {NETWORK_CAPTURE_SCRIPT} from './injected/network.js';
 import type {
   ConsoleLogEntry,
@@ -115,18 +115,18 @@ export class SafariDriver extends BrowserDriver {
       : error;
   }
 
-  protected async find(uid: string): Promise<WebElement> {
+  /**
+   * The element, or null when it is inside a component or an iframe. WebDriver
+   * only finds those after switching to them, so use its position instead.
+   */
+  private async find(uid: string): Promise<WebElement | null> {
     const driver = await this.ensureDriver();
     try {
       return await driver.findElement({css: `[data-safari-uid="${uid}"]`});
     } catch (error) {
-      if (error instanceof webdriverError.NoSuchElementError) {
-        throw new Error(
-          `No element with uid "${uid}" on this page. Take a new snapshot.`,
-          {cause: error},
-        );
-      }
-      throw error;
+      if (!(error instanceof webdriverError.NoSuchElementError)) throw error;
+      await this.execute(`${DOM_SCRIPT}__find(arguments[0]);`, uid);
+      return null;
     }
   }
 
@@ -211,7 +211,13 @@ export class SafariDriver extends BrowserDriver {
   }
 
   async takeElementScreenshot(uid: string): Promise<string> {
-    return (await this.find(uid)).takeScreenshot();
+    const element = await this.find(uid);
+    if (!element) {
+      throw new Error(
+        'This engine cannot capture one element inside a component or an iframe. Capture the iframe, the component or the page instead.',
+      );
+    }
+    return element.takeScreenshot();
   }
 
   // ---- Element Interaction ----
@@ -219,7 +225,12 @@ export class SafariDriver extends BrowserDriver {
   async clickElement(uid: string, dblClick?: boolean): Promise<void> {
     const driver = await this.ensureDriver();
     const element = await this.find(uid);
-    if (dblClick) {
+    if (!element) {
+      const {x, y} = await this.pointOf(uid);
+      await this.expectEvent(dblClick ? 'dblclick' : 'click');
+      await this.clickAtCoordinates(x, y, dblClick);
+      await this.eventLanded(500);
+    } else if (dblClick) {
       const actions = driver.actions({async: true});
       await actions.doubleClick(element).perform();
     } else {
@@ -238,27 +249,25 @@ export class SafariDriver extends BrowserDriver {
     const driver = await this.ensureDriver();
     const actions = driver.actions({async: true});
     if (dblClick) {
-      await actions
-        .move({x: Math.round(x), y: Math.round(y)})
-        .doubleClick()
-        .perform();
+      await actions.move(round({x, y})).doubleClick().perform();
     } else {
-      await actions
-        .move({x: Math.round(x), y: Math.round(y)})
-        .click()
-        .perform();
+      await actions.move(round({x, y})).click().perform();
     }
   }
 
   async hoverElement(uid: string): Promise<void> {
     const driver = await this.ensureDriver();
     const element = await this.find(uid);
-    const actions = driver.actions({async: true});
-    await actions.move({origin: element}).perform();
+    const to = element ? {origin: element} : round(await this.pointOf(uid));
+    await driver.actions({async: true}).move(to).perform();
   }
 
   async fillElement(uid: string, value: string): Promise<void> {
     const element = await this.find(uid);
+    if (!element) {
+      await this.fillByScript(uid, value);
+      return;
+    }
 
     // Check if it's a select element
     const tagName = await element.getTagName();
@@ -356,18 +365,28 @@ export class SafariDriver extends BrowserDriver {
     const driver = await this.ensureDriver();
     const from = await this.find(fromUid);
     const to = await this.find(toUid);
+    if (!from || !to) {
+      await this.input(
+        '__drag(__find(arguments[0]), __find(arguments[1]));',
+        fromUid,
+        toUid,
+      );
+      this.notes.push('The drag was sent by script. Check the result.');
+      return;
+    }
     const actions = driver.actions({async: true});
     await actions.dragAndDrop(from, to).perform();
   }
 
   async uploadFile(uid: string, filePath: string): Promise<void> {
-    if ((await stat(filePath)).size <= MAX_SCRIPT_UPLOAD) {
+    const element = await this.find(uid);
+    if (!element || (await stat(filePath)).size <= MAX_SCRIPT_UPLOAD) {
       await super.uploadFile(uid, filePath);
       return;
     }
-    await (await this.find(uid)).sendKeys(filePath);
+    await element.sendKeys(filePath);
     const readable = await this.execute<boolean>(
-      `${FIND_ELEMENT}
+      `${DOM_SCRIPT}
       var file = __find(arguments[0]).files[0];
       if (!file) return false;
       return file.slice(0, 1).arrayBuffer().then(
@@ -385,7 +404,8 @@ export class SafariDriver extends BrowserDriver {
     const driver = await this.ensureDriver();
     const element = await this.find(uid);
     const actions = driver.actions({async: true});
-    await actions.contextClick(element).perform();
+    if (!element) actions.move(round(await this.pointOf(uid)));
+    await actions.contextClick(element ?? undefined).perform();
   }
 
   // ---- Dialogs ----
@@ -496,6 +516,10 @@ export class SafariDriver extends BrowserDriver {
     // quit() also stops the safaridriver process Selenium started.
     await driver?.quit().catch(() => undefined);
   }
+}
+
+function round({x, y}: {x: number; y: number}): {x: number; y: number} {
+  return {x: Math.round(x), y: Math.round(y)};
 }
 
 /** Explains the usual reasons Safari refuses a WebDriver session. */

@@ -3,7 +3,7 @@
  *
  * Walks the DOM tree and builds an accessibility-like representation.
  * Each element gets a stable data-safari-uid attribute for targeting
- * by other tools (click, fill, screenshot, etc).
+ * by other tools (click, fill, screenshot, etc). Needs DOM_SCRIPT.
  */
 
 export const SNAPSHOT_SCRIPT = `
@@ -11,7 +11,8 @@ function __safariDevToolsTakeSnapshot(verbose) {
   // Uids persist on elements, so they stay valid between snapshots.
   var seen = new Set();
   var INTERACTIVE = 'a,button,input,select,textarea,summary,img,video,audio,iframe,[role],[tabindex],[onclick],[contenteditable]';
-  var INLINE = ['b','i','em','strong','span','code','small','br','sub','sup','mark','u','s','time','abbr','kbd','q','cite','wbr','font','del','ins'];
+  var focused = __focused();
+  var INLINE = ['slot','b','i','em','strong','span','code','small','br','sub','sup','mark','u','s','time','abbr','kbd','q','cite','wbr','font','del','ins'];
 
   function getUid(el) {
     var uid = el.getAttribute('data-safari-uid');
@@ -29,18 +30,58 @@ function __safariDevToolsTakeSnapshot(verbose) {
     return text.length > 150 ? text.substring(0, 147) + '...' : text;
   }
 
+  // What the element shows: its shadow root, the content of its slot or its
+  // iframe instead of its own children.
+  function shownNodes(el) {
+    if (el.shadowRoot) return Array.from(el.shadowRoot.childNodes);
+    if (el.tagName === 'SLOT' && el.getRootNode().host) return el.assignedNodes({flatten: true});
+    var doc = __frameDoc(el);
+    if (doc) {
+      // Hidden iframes hold trackers and the like.
+      var r = el.getBoundingClientRect();
+      var shown = r.width > 1 && r.height > 1 && styleOf(el).visibility !== 'hidden';
+      return shown && doc.documentElement ? [doc.body || doc.documentElement] : [];
+    }
+    return Array.from(el.childNodes);
+  }
+
+  function shownElements(el) {
+    return shownNodes(el).filter(function(n) { return n.nodeType === 1; });
+  }
+
+  function styleOf(el) {
+    return __view(el).getComputedStyle(el);
+  }
+
+  function isInline(el) {
+    return INLINE.includes(el.tagName.toLowerCase()) && !el.shadowRoot && !el.matches(INTERACTIVE) &&
+      shownElements(el).every(isInline);
+  }
+
   // Text made only of inline formatting reads as one node.
   function isTextBlock(el) {
-    if (!el.children.length || el.querySelector(INTERACTIVE)) return false;
-    return Array.from(el.querySelectorAll('*')).every(function(c) {
-      return INLINE.includes(c.tagName.toLowerCase());
-    });
+    var elements = shownElements(el);
+    return elements.length > 0 && elements.every(isInline);
+  }
+
+  function shownText(el) {
+    return shownNodes(el).map(function(n) {
+      if (n.nodeType === 3) return n.data;
+      return n.nodeType === 1 && !shouldSkip(n) && isVisible(n) ? shownText(n) : '';
+    }).join('');
+  }
+
+  // innerText leaves out what is slotted in.
+  function blockText(el) {
+    return el.shadowRoot || el.tagName === 'SLOT' || el.querySelector('slot') ? shownText(el) : el.innerText || '';
   }
 
   function ownText(el) {
-    return Array.from(el.childNodes).filter(function(n) {
+    var nodes = shownNodes(el);
+    var alone = !nodes.some(function(n) { return n.nodeType === 1; });
+    return nodes.filter(function(n) {
       return n.nodeType === 3;
-    }).map(function(n) { return n.textContent; }).join(' ');
+    }).map(function(n) { return n.data; }).join(alone ? '' : ' ');
   }
 
   function getStates(el) {
@@ -48,14 +89,23 @@ function __safariDevToolsTakeSnapshot(verbose) {
     if (el.disabled) states.push('disabled');
     if (el.checked) states.push('checked');
     if (el.required) states.push('required');
-    if (el === document.activeElement && el !== document.body) states.push('focused');
+    if (el === focused && el.tagName !== 'BODY') states.push('focused');
     if (el.tagName === 'DETAILS' && el.open) states.push('expanded');
     ['expanded', 'selected', 'pressed', 'checked', 'disabled', 'invalid'].forEach(function(n) {
       var v = el.getAttribute('aria-' + n);
       if (v === 'true' && !states.includes(n)) states.push(n);
       if (v === 'false' && n === 'expanded') states.push('collapsed');
     });
+    if (__isFrame(el) && !__frameDoc(el)) states.push(siteOf(el) + ', not readable');
     return states;
+  }
+
+  function siteOf(frame) {
+    try {
+      return new URL(frame.src).host || 'sandboxed';
+    } catch (e) {
+      return 'sandboxed';
+    }
   }
 
   function getRole(el) {
@@ -103,7 +153,8 @@ function __safariDevToolsTakeSnapshot(verbose) {
       'article': 'article',
       'video': 'video',
       'audio': 'audio',
-      'iframe': 'document',
+      'iframe': 'iframe',
+      'frame': 'iframe',
       'label': 'label',
       'fieldset': 'group',
       'legend': 'legend'
@@ -142,13 +193,13 @@ function __safariDevToolsTakeSnapshot(verbose) {
     // aria-labelledby
     var labelledBy = el.getAttribute && el.getAttribute('aria-labelledby');
     if (labelledBy) {
-      var labelEl = document.getElementById(labelledBy);
+      var labelEl = el.getRootNode().getElementById(labelledBy);
       if (labelEl) return labelEl.textContent.trim();
     }
 
     // <label> for inputs
     if (el.id) {
-      var labelFor = document.querySelector('label[for="' + CSS.escape(el.id) + '"]');
+      var labelFor = el.getRootNode().querySelector('label[for="' + CSS.escape(el.id) + '"]');
       if (labelFor) return labelFor.textContent.trim();
     }
 
@@ -171,8 +222,7 @@ function __safariDevToolsTakeSnapshot(verbose) {
     var title = el.getAttribute && el.getAttribute('title');
     if (title) return title;
 
-    if (el.children.length === 0) return clip(el.textContent || '');
-    if (isTextBlock(el)) return clip(el.innerText || '');
+    if (isTextBlock(el)) return clip(blockText(el));
     return clip(ownText(el));
   }
 
@@ -193,13 +243,13 @@ function __safariDevToolsTakeSnapshot(verbose) {
   }
 
   function isVisible(el) {
-    var style = window.getComputedStyle(el);
+    var style = styleOf(el);
     if (style.display === 'none') return false;
     if (style.display === 'contents') return true;
     // Custom controls often hide the real input behind a styled label.
     var isField = el.tagName === 'INPUT' || el.tagName === 'SELECT';
     if (!isField && parseFloat(style.opacity) === 0) return false;
-    if (el.children.length > 0) return true;
+    if (shownElements(el).length > 0) return true;
     if (style.visibility === 'hidden') return false;
     var rect = el.getBoundingClientRect();
     return isField || rect.width > 0 || rect.height > 0;
@@ -227,9 +277,9 @@ function __safariDevToolsTakeSnapshot(verbose) {
 
     var children = [];
     if (!textBlock && (verbose || el.tagName !== 'SELECT')) {
-      for (var i = 0; i < el.children.length; i++) {
-        children = children.concat(walk(el.children[i]));
-      }
+      shownElements(el).forEach(function(child) {
+        children = children.concat(walk(child));
+      });
     }
 
     // The field already carries its label's text as its name.
