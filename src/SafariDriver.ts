@@ -80,8 +80,11 @@ export class SafariDriver extends BrowserDriver {
     return this.driver;
   }
 
-  protected async buildSession(): Promise<WebDriver> {
-    return new Builder()
+  /** @param server a running safaridriver. By default one is started. */
+  protected async buildSession(server?: string): Promise<WebDriver> {
+    const builder = new Builder();
+    if (server) builder.usingServer(server);
+    return builder
       .withCapabilities(
         new Capabilities({
           browserName: 'safari',
@@ -487,7 +490,7 @@ export class SafariDriver extends BrowserDriver {
     await this.quit();
   }
 
-  private async quit(): Promise<void> {
+  protected async quit(): Promise<void> {
     const {driver} = this;
     this.driver = null;
     // quit() also stops the safaridriver process Selenium started.

@@ -34,7 +34,7 @@ describe('iOS help', () => {
     assert.match(iosSessionHelp(paired, phone), /close Safari on the device/);
     assert.match(
       iosSessionHelp(new Error('nope'), phone),
-      /nope .*Remote Automation/,
+      /USB cable.*Remote Automation.*nope/,
     );
   });
 });

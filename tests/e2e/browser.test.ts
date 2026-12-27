@@ -3,6 +3,7 @@
  *   SAFARI_E2E=native    npm run test:e2e
  *   SAFARI_E2E=webdriver npm run test:e2e
  * SAFARI_E2E_DEVICE="iPhone 17" runs them on an iOS device or simulator.
+ * SAFARI_E2E_HOST is this Mac's network address, which physical devices need.
  */
 
 import {after, before, describe, it} from 'node:test';
@@ -22,6 +23,7 @@ import {createSafariMcpServer} from '../../src/index.js';
 const engine = process.env.SAFARI_E2E;
 const device = process.env.SAFARI_E2E_DEVICE;
 const mobile = !!device;
+const host = process.env.SAFARI_E2E_HOST ?? '127.0.0.1';
 const native = engine === 'native' && !mobile;
 
 const PAGE = `<!doctype html><html><head><title>Fixture</title>
@@ -141,11 +143,11 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
       }
     });
     await new Promise<void>(resolve => {
-      http.listen(0, '127.0.0.1', resolve);
+      http.listen(0, host, resolve);
     });
     const address = http.address();
     assert.ok(address && typeof address === 'object');
-    base = `http://127.0.0.1:${address.port}`;
+    base = `http://${host}:${address.port}`;
     dir = await mkdtemp(join(tmpdir(), 'safari-e2e-'));
 
     const created = createSafariMcpServer({engine: parseEngine(engine)});

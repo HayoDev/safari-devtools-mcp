@@ -1,6 +1,6 @@
 # 1.10: real iPhone and iPad Safari
 
-Status: built, tested on simulators. Not yet tried on a physical device.
+Status: built, tested on simulators and an iPhone 16 Pro.
 
 ## Why
 
@@ -77,26 +77,28 @@ console messages logged while a page loads.
 
 iPhone 17 simulator, iOS 26.5, Safari 27 on the Mac, throwaway code.
 
-| Observation                                                                   | Consequence                                           |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------- |
-| The touch release is held back until the next command, so no click fires      | Release right after each tap                          |
-| Right after a page load, 4 of 15 taps vanished without any page event         | Retry when the page saw nothing: 25 of 25, no doubles |
-| `sendKeys` fires `keydown` but enters no text                                 | Type through scripts                                  |
-| With the tap and typing fixes, all 15 suite tests enabled for iOS passed      | The shared tools work as they are                     |
-| On a scrolled page, touches land off by the scroll position, or not at all    | Detect it, then send taps by script                   |
-| Right after a scroll or a new listener, touches use the old state             | Wait until the page is drawn                          |
-| A second tap within about 350 ms clicks the first element again               | Keep separate taps apart                              |
-| `visualViewport` can report the old scroll position for a long time           | Use `scrollX` and `scrollY`                           |
-| On a busy page the driver holds the touch back until the page answers         | Watch until the tap is over, not for a fixed time     |
-| On a busy Mac, pairing fails now and then, and new tabs are not ready at once | Try once more; wait for the tab                       |
-| `beforeunload` does not fire on iOS                                           | Notice slow navigations with the Navigation API       |
-| Two simulators worked at the same time in separate servers                    | Suites can run in parallel                            |
-| A Mac session worked next to a simulator session (8 of 8 rounds)              | Both can stay open                                    |
-| A killed session leaves Safari paired until Safari restarts on the simulator  | Explain it in the error                               |
-| Booting a simulator took about 3.5 s, starting a session about 2 s            | Boot automatically                                    |
+| Observation                                                                          | Consequence                                           |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| The touch release is held back until the next command, so no click fires             | Release right after each tap                          |
+| Right after a page load, 4 of 15 taps vanished without any page event                | Retry when the page saw nothing: 25 of 25, no doubles |
+| `sendKeys` fires `keydown` but enters no text                                        | Type through scripts                                  |
+| With the tap and typing fixes, all 15 suite tests enabled for iOS passed             | The shared tools work as they are                     |
+| On a scrolled page, touches land off by the scroll position, or not at all           | Detect it, then send taps by script                   |
+| Right after a scroll or a new listener, touches use the old state                    | Wait until the page is drawn                          |
+| A second tap within about 350 ms clicks the first element again                      | Keep separate taps apart                              |
+| `visualViewport` can report the old scroll position for a long time                  | Use `scrollX` and `scrollY`                           |
+| On a busy page the driver holds the touch back until the page answers                | Watch until the tap is over, not for a fixed time     |
+| safaridriver finds a physical device only some seconds after it starts               | Keep one running and ask again for 12 s               |
+| Over Wi-Fi, safaridriver could not connect to the iPhone, though Xcode's tools could | Ask for a USB cable                                   |
+| On a busy Mac, pairing fails now and then, and new tabs are not ready at once        | Try once more; wait for the tab                       |
+| `beforeunload` does not fire on iOS                                                  | Notice slow navigations with the Navigation API       |
+| Two simulators worked at the same time in separate servers                           | Suites can run in parallel                            |
+| A Mac session worked next to a simulator session (8 of 8 rounds)                     | Both can stay open                                    |
+| A killed session leaves Safari paired until Safari restarts on the simulator         | Explain it in the error                               |
+| Booting a simulator took about 3.5 s, starting a session about 2 s                   | Boot automatically                                    |
 
-Nothing was tried on a physical device yet. On iOS versions without the
-Navigation API, a click that leads to a slow page may return before it loads.
+An iPhone 16 Pro with iOS 27.2.1 behaved like the simulators, including the
+scroll problem. On iOS versions without the Navigation API, a click that leads to a slow page may return before it loads.
 
 ## Verification
 

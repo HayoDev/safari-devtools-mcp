@@ -11,7 +11,8 @@ that project wherever Safari allows.
 - `SAFARI_E2E=native npm run test:e2e`: test against real Safari 27+. Opens a window
 - `SAFARI_E2E=webdriver npm run test:e2e`: same for the WebDriver engine. Quit Safari first
 - `SAFARI_E2E=native SAFARI_E2E_DEVICE="iPhone 17" npm run test:e2e`: same on an
-  iOS simulator or device
+  iOS simulator. A physical device also needs `SAFARI_E2E_HOST`, this Mac's
+  network address
 - `npm run format`: fix lint and formatting
 - `npm run check-format` and `npm run typecheck`: check only
 

@@ -207,7 +207,7 @@ Ask your agent to check the page on an iPhone, or name a device:
 The agent uses `select_device` to list devices and switch between them. Mac Safari keeps its tabs in the meantime.
 
 - **Simulators** need [Xcode](https://developer.apple.com/xcode/) with an iOS simulator installed. They are started when needed.
-- **Physical devices** must be paired with this Mac, connected and unlocked. On the device, open Settings > Apps > Safari > Advanced and turn on **Web Inspector** and **Remote Automation**. `localhost` is the device itself there, so use your Mac's network address. Support for physical devices is new and has only been tested on simulators so far.
+- **Physical devices** must be paired with this Mac, connected with a USB cable and unlocked. Wi-Fi is not enough. On the device, open Settings > Apps > Safari > Advanced and turn on **Web Inspector** and **Remote Automation**. `localhost` is the device itself there, so use your Mac's network address.
 
 What is different on iOS:
 

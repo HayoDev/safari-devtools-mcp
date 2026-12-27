@@ -8,12 +8,16 @@
 import {networkInterfaces} from 'node:os';
 import {error as webdriverError, type WebDriver} from 'selenium-webdriver';
 import {Command} from 'selenium-webdriver/lib/command.js';
+import {ServiceBuilder} from 'selenium-webdriver/safari.js';
 import {DialogOpenError, normalizeUrl, sleep} from './BrowserDriver.js';
 import type {Device} from './devices.js';
 import {parseKey} from './keys.js';
 import {SafariDriver} from './SafariDriver.js';
 
 const MAX_TAPS = 3;
+
+/** How long to keep looking for a physical device. */
+const CONNECT_LIMIT_MS = 12_000;
 
 /** Slower taps may arrive unseen, so they are not repeated. */
 const TAP_LIMIT_MS = 10_000;
@@ -36,6 +40,8 @@ export class IosDriver extends SafariDriver {
   /** Whether touches land where they should on a scrolled page. */
   private aimsWhenScrolled: boolean | null = null;
   private lastTouch = 0;
+  /** The safaridriver process used for a physical device. */
+  private service: ReturnType<ServiceBuilder['build']> | null = null;
 
   constructor(private readonly device: Device) {
     super({
@@ -48,6 +54,45 @@ export class IosDriver extends SafariDriver {
   }
 
   protected override async buildSession(): Promise<WebDriver> {
+    return this.device.kind === 'physical'
+      ? this.connectToPhysical()
+      : this.connectToSimulator();
+  }
+
+  /**
+   * safaridriver needs a few seconds after it starts to find physical devices,
+   * so keep one running and ask it again.
+   */
+  private async connectToPhysical(): Promise<WebDriver> {
+    this.service ??= new ServiceBuilder('/usr/bin/safaridriver').build();
+    const server = await this.service.start();
+    const start = Date.now();
+    for (;;) {
+      try {
+        return await super.buildSession(server);
+      } catch (error) {
+        const notFoundYet = /device|host/i.test(messageOf(error));
+        if (!notFoundYet || Date.now() - start > CONNECT_LIMIT_MS) {
+          await this.stopService();
+          throw error;
+        }
+        await sleep(1000);
+      }
+    }
+  }
+
+  protected override async quit(): Promise<void> {
+    await super.quit();
+    await this.stopService();
+  }
+
+  private async stopService(): Promise<void> {
+    const {service} = this;
+    this.service = null;
+    await service?.kill();
+  }
+
+  private async connectToSimulator(): Promise<WebDriver> {
     try {
       return await super.buildSession();
     } catch (error) {
@@ -494,7 +539,8 @@ export function iosSessionHelp(error: unknown, device: Device): string {
     return `Could not start Safari on ${device.name}: ${message}`;
   }
   return (
-    `Could not start Safari on ${device.name}: ${message} ` +
-    'Connect and unlock the device. On it, open Settings > Apps > Safari > Advanced and turn on Web Inspector and Remote Automation.'
+    `Could not start Safari on ${device.name}. ` +
+    'Connect it to this Mac with a USB cable and unlock it. On the device, open Settings > Apps > Safari > Advanced and turn on Web Inspector and Remote Automation.' +
+    ` Safari said: ${message.trim()}`
   );
 }
