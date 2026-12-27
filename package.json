@@ -1,7 +1,7 @@
 {
   "name": "safari-devtools-mcp",
   "mcpName": "io.github.HayoDev/safari-devtools-mcp",
-  "version": "1.10.1",
+  "version": "1.11.0",
   "description": "The Safari counterpart to Chrome DevTools MCP: debug real Safari on Mac, iPhone and iOS simulators",
   "type": "module",
   "main": "build/src/index.js",

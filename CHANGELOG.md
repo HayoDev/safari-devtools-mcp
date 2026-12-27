@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.11.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.10.1...safari-devtools-mcp-v1.11.0) (2026-12-27)
+
+
+### 🎉 Features
+
+* see and use what is inside components and iframes ([#53](https://github.com/HayoDev/safari-devtools-mcp/issues/53)) ([082d110](https://github.com/HayoDev/safari-devtools-mcp/commit/082d110b884d1a1dd4fa6f69d5f3cd8917d81e70))
+
 ## [1.10.1](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.10.0...safari-devtools-mcp-v1.10.1) (2026-12-27)
 
 
