@@ -79,6 +79,7 @@ function analyzeViewport(attrs: Record<string, string>): ViewportIssue[] {
 export const tools = [
   defineTool({
     name: 'inspect_viewport_meta',
+    readOnly: true,
     description:
       'Parse the viewport meta tag and validate it against iOS Safari ' +
       'best practices. Reports issues like missing width=device-width, ' +
@@ -144,6 +145,7 @@ export const tools = [
 
   defineTool({
     name: 'get_safe_area_insets',
+    readOnly: true,
     description:
       'Read the current CSS safe-area-inset values (top, right, bottom, left) ' +
       'as seen by the page. These are non-zero on notched iPhones when ' +
@@ -223,6 +225,7 @@ export const tools = [
 
   defineTool({
     name: 'check_ios_web_app_readiness',
+    readOnly: true,
     description:
       'Audit the page for iOS Safari "Add to Home Screen" / PWA readiness. ' +
       'Checks apple-touch-icon, apple-mobile-web-app-capable, status bar style, ' +

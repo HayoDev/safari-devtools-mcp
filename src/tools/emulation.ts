@@ -177,6 +177,7 @@ export const tools = [
 
   defineTool({
     name: 'get_color_scheme',
+    readOnly: true,
     description:
       'Check the currently active color scheme preference (light or dark) ' +
       'as seen by the page, and whether an MCP override is active.',
@@ -354,11 +355,10 @@ export const deviceTools = [
 
       // Save original window size before resizing
       const originalSize = await driver.runScript<{w: number; h: number}>(
-        `({w: window.outerWidth, h: window.outerHeight})`,
+        `({w: window.innerWidth, h: window.innerHeight})`,
       );
 
-      // Resize the browser window
-      await driver.resizePage(width, height);
+      const actual = await driver.resizePage(width, height);
 
       // Inject JS overrides for DPR, UA, and touch
       const overrides: string[] = [];
@@ -402,7 +402,7 @@ export const deviceTools = [
 
       const label = params.device ?? `${width}×${height}`;
       const details = [
-        `viewport: ${width}×${height}`,
+        `viewport: ${actual.width}×${actual.height}`,
         dpr ? `dpr: ${dpr}` : null,
         ua ? 'user agent: overridden (JS-level)' : null,
         mobile ? 'touch: enabled' : null,

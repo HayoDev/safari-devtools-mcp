@@ -23,8 +23,16 @@ function formatNode(
     line += ` "${node.name}"`;
   }
 
+  if (node.level !== undefined) {
+    line += ` level=${node.level}`;
+  }
+
   if (node.value !== undefined) {
     line += ` value="${node.value}"`;
+  }
+
+  if (node.states && node.states.length > 0) {
+    line += ` (${node.states.join(', ')})`;
   }
 
   if (verbose && node.tagName) {

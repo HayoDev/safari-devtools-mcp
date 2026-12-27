@@ -37,6 +37,7 @@ const DEFAULT_PROPERTIES = [
 export const tools = [
   defineTool({
     name: 'get_computed_style',
+    readOnly: true,
     description:
       'Get computed CSS styles for an element by its UID from a snapshot. Returns commonly useful properties by default, or specify exact properties.',
     slimDescription: 'Get CSS styles for element.',
@@ -56,17 +57,6 @@ export const tools = [
     handler: async (params, driver) => {
       const properties = params.properties ?? DEFAULT_PROPERTIES;
       const styles = await driver.getComputedStyle(params.uid, properties);
-
-      if (!styles) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Element with uid="${params.uid}" not found. Take a snapshot first.`,
-            },
-          ],
-        };
-      }
 
       const lines = Object.entries(styles)
         .filter(

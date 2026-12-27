@@ -2,8 +2,7 @@
  * Screenshot tool.
  * Mirrors chrome-devtools-mcp tool name: take_screenshot
  *
- * Note: Safari WebDriver only supports PNG format and does not support
- * fullPage screenshots natively. Element screenshots are supported via UIDs.
+ * Always PNG. Full-page capture needs the native engine (Safari 27+).
  */
 
 import {z} from 'zod';
@@ -22,6 +21,12 @@ export const tools = [
         .describe(
           'The uid of an element on the page from the page content snapshot. If omitted takes a page screenshot.',
         ),
+      fullPage: z
+        .boolean()
+        .optional()
+        .describe(
+          'If set to true takes a screenshot of the full page instead of the currently visible viewport. Incompatible with uid. Requires Safari 27+.',
+        ),
       filePath: z
         .string()
         .optional()
@@ -33,12 +38,18 @@ export const tools = [
       let base64Data: string;
       let description: string;
 
+      if (params.uid && params.fullPage) {
+        throw new Error('Provide either uid or fullPage, not both.');
+      }
+
       if (params.uid) {
         base64Data = await driver.takeElementScreenshot(params.uid);
         description = `Took a screenshot of element with uid "${params.uid}".`;
       } else {
-        base64Data = await driver.takeScreenshot();
-        description = "Took a screenshot of the current page's viewport.";
+        base64Data = await driver.takeScreenshot({fullPage: params.fullPage});
+        description = params.fullPage
+          ? 'Took a screenshot of the full current page.'
+          : "Took a screenshot of the current page's viewport.";
       }
 
       if (params.filePath) {

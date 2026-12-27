@@ -4,6 +4,8 @@
 
 import type {NetworkLogEntry} from '../types.js';
 
+const MAX_BODY = 10000;
+
 export function formatNetworkRequests(
   logs: NetworkLogEntry[],
   total: number,
@@ -67,6 +69,14 @@ export function formatNetworkRequest(log: NetworkLogEntry): string {
   if (log.requestBody) {
     lines.push('  Request Body:');
     lines.push(`    ${log.requestBody}`);
+  }
+
+  if (log.responseBody) {
+    const body = log.responseBody;
+    lines.push('  Response Body:');
+    lines.push(
+      `    ${body.length > MAX_BODY ? `${body.substring(0, MAX_BODY)}... [truncated, ${body.length} characters]` : body}`,
+    );
   }
 
   if (log.error) {

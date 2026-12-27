@@ -26,6 +26,7 @@
     "check-format": "oxlint . && oxfmt --check .",
     "test": "npm run build && node --test 'build/tests/**/*.test.js' 'build/tests/*.test.js'",
     "test:no-build": "node --test 'build/tests/**/*.test.js' 'build/tests/*.test.js'",
+    "test:e2e": "npm run build && node --test --test-reporter=spec build/tests/e2e/browser.test.js",
     "prepare": "sh scripts/install-hooks.sh"
   },
   "repository": {

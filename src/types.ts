@@ -72,6 +72,21 @@ export interface SnapshotNode {
   children: SnapshotNode[];
   tagName?: string;
   attributes?: Record<string, string>;
+  /** Heading level. */
+  level?: number;
+  /** Active states such as "checked", "disabled" or "expanded". */
+  states?: string[];
+}
+
+export interface CookieEntry {
+  name: string;
+  value: string;
+  domain?: string;
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  /** Unix timestamp in seconds. */
+  expiry?: number;
 }
 
 export interface PageInfo {
@@ -79,27 +94,4 @@ export interface PageInfo {
   url: string;
   title: string;
   isSelected: boolean;
-  warning?: string;
 }
-
-export interface SafariSessionOptions {
-  headless?: boolean;
-  enableInspection?: boolean;
-  enableProfiling?: boolean;
-}
-
-export interface ToolCategory {
-  DEBUGGING: 'debugging';
-  NAVIGATION: 'navigation';
-  INPUT: 'input';
-  NETWORK: 'network';
-  EMULATION: 'emulation';
-}
-
-export const ToolCategories = {
-  DEBUGGING: 'debugging',
-  NAVIGATION: 'navigation',
-  INPUT: 'input',
-  NETWORK: 'network',
-  EMULATION: 'emulation',
-} as const;

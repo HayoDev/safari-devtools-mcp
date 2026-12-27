@@ -1,34 +1,35 @@
 /**
- * Page/tab management tools via AppleScript.
+ * Page/tab management tools.
  * Mirrors chrome-devtools-mcp tool names: list_pages, select_page, close_page, new_page, navigate_page, resize_page
  */
 
 import {z} from 'zod';
+import type {BrowserDriver} from '../BrowserDriver.js';
+import {
+  act,
+  includeSnapshot,
+  limitSnapshot,
+  snapshotText,
+  text,
+} from './respond.js';
 import {defineTool} from './types.js';
+
+async function pageList(driver: BrowserDriver): Promise<string> {
+  const lines = (await driver.listPages()).map(p => {
+    const label = p.title ? `${p.title} (${p.url})` : p.url;
+    return `  pageId=${p.pageId} ${p.isSelected ? '*' : ' '} ${label}`;
+  });
+  return `Open pages (* = selected):\n${lines.join('\n')}`;
+}
 
 export const tools = [
   defineTool({
     name: 'list_pages',
-    description: 'Get a list of pages (tabs) open in Safari.',
+    readOnly: true,
+    description: 'Get a list of pages (tabs) open in the automation window.',
     slimDescription: 'List open pages.',
     schema: {},
-    handler: async (_params, driver) => {
-      const pages = await driver.listPages();
-      const lines = pages.map(
-        p =>
-          `  pageId=${p.pageId} ${p.isSelected ? '* ' : '  '}${p.title} (${p.url})`,
-      );
-
-      let text = `Open pages (* = selected):\n${lines.join('\n')}`;
-      const warnings = pages.filter(p => p.warning).map(p => p.warning);
-      if (warnings.length > 0) {
-        text += `\n\n⚠️ ${warnings.join('\n')}`;
-      }
-
-      return {
-        content: [{type: 'text' as const, text}],
-      };
-    },
+    handler: async (_params, driver) => text(await pageList(driver)),
   }),
 
   defineTool({
@@ -44,20 +45,9 @@ export const tools = [
     },
     handler: async (params, driver) => {
       await driver.selectPage(params.pageId);
-      const pages = await driver.listPages();
-      const lines = pages.map(
-        p =>
-          `  pageId=${p.pageId} ${p.isSelected ? '* ' : '  '}${p.title} (${p.url})`,
+      return text(
+        `Selected page ${params.pageId}.\n\n${await pageList(driver)}`,
       );
-
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: `Selected page ${params.pageId}.\n\nOpen pages (* = selected):\n${lines.join('\n')}`,
-          },
-        ],
-      };
     },
   }),
 
@@ -74,27 +64,8 @@ export const tools = [
         ),
     },
     handler: async (params, driver) => {
-      try {
-        await driver.closePage(params.pageId);
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Closed page ${params.pageId}.`,
-            },
-          ],
-        };
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: error instanceof Error ? error.message : String(error),
-            },
-          ],
-          isError: true,
-        };
-      }
+      await driver.closePage(params.pageId);
+      return text(`Closed page ${params.pageId}.\n\n${await pageList(driver)}`);
     },
   }),
 
@@ -106,14 +77,8 @@ export const tools = [
       url: z.string().describe('URL to load in a new page.'),
     },
     handler: async (params, driver) => {
-      const result = await driver.newPage(params.url);
-      let text = `Opened new page with URL: ${params.url}`;
-      if (result.warning) {
-        text += `\n\n⚠️ ${result.warning}`;
-      }
-      return {
-        content: [{type: 'text' as const, text}],
-      };
+      await driver.newPage(params.url);
+      return text(await pageList(driver));
     },
   }),
 
@@ -129,98 +94,43 @@ export const tools = [
           'Navigate the page by URL, back or forward in history, or reload.',
         ),
       url: z.string().optional().describe('Target URL (only type=url)'),
+      includeSnapshot,
     },
     handler: async (params, driver) => {
-      const type = params.type || (params.url ? 'url' : undefined);
-
-      if (!type && !params.url) {
-        return {
-          content: [
-            {type: 'text' as const, text: 'Either URL or a type is required.'},
-          ],
-          isError: true,
-        };
+      const {url} = params;
+      const type = params.type ?? 'url';
+      switch (type) {
+        case 'url':
+          if (!url) throw new Error('Either URL or a type is required.');
+          await driver.navigate(url);
+          break;
+        case 'back':
+          await driver.goBack();
+          break;
+        case 'forward':
+          await driver.goForward();
+          break;
+        case 'reload':
+          await driver.reload();
+          break;
       }
-
-      try {
-        switch (type || 'url') {
-          case 'url':
-            if (!params.url) {
-              return {
-                content: [
-                  {
-                    type: 'text' as const,
-                    text: 'A URL is required for navigation of type=url.',
-                  },
-                ],
-                isError: true,
-              };
-            }
-            await driver.navigate(params.url);
-            return {
-              content: [
-                {
-                  type: 'text' as const,
-                  text: `Successfully navigated to ${params.url}.`,
-                },
-              ],
-            };
-
-          case 'back':
-            await driver.goBack();
-            return {
-              content: [
-                {
-                  type: 'text' as const,
-                  text: `Successfully navigated back to ${await driver.getCurrentUrl()}.`,
-                },
-              ],
-            };
-
-          case 'forward':
-            await driver.goForward();
-            return {
-              content: [
-                {
-                  type: 'text' as const,
-                  text: `Successfully navigated forward to ${await driver.getCurrentUrl()}.`,
-                },
-              ],
-            };
-
-          case 'reload':
-            await driver.reload();
-            return {
-              content: [
-                {
-                  type: 'text' as const,
-                  text: 'Successfully reloaded the page.',
-                },
-              ],
-            };
-
-          default:
-            return {
-              content: [
-                {
-                  type: 'text' as const,
-                  text: `Unknown navigation type: ${type}`,
-                },
-              ],
-              isError: true,
-            };
-        }
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `Navigation failed: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-          isError: true,
-        };
+      const page = await driver.runScript<{url: string; title: string}>(
+        '({url: location.href, title: document.title})',
+      );
+      const parts = [
+        `${type === 'reload' ? 'Reloaded' : 'Navigated to'} ${page.url}${page.title ? ` ("${page.title}")` : ''}.`,
+      ];
+      const logs = await driver.getConsoleLogs();
+      const errors = logs.filter(l => l.level === 'error').length;
+      if (errors > 0) {
+        parts.push(
+          `${errors} console error${errors > 1 ? 's' : ''}. Use list_console_messages with types=["error"].`,
+        );
       }
+      if (params.includeSnapshot) {
+        parts.push('', limitSnapshot(await snapshotText(driver)));
+      }
+      return text(parts.join('\n'));
     },
   }),
 
@@ -234,15 +144,14 @@ export const tools = [
       height: z.number().describe('Page height'),
     },
     handler: async (params, driver) => {
-      await driver.resizePage(params.width, params.height);
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: `Resized page to ${params.width}x${params.height}.`,
-          },
-        ],
-      };
+      const {width, height} = await driver.resizePage(
+        params.width,
+        params.height,
+      );
+      const exact = width === params.width && height === params.height;
+      return text(
+        `Resized page to ${width}x${height}.${exact ? '' : ` Safari could not give it the requested ${params.width}x${params.height}.`}`,
+      );
     },
   }),
 
@@ -259,48 +168,17 @@ export const tools = [
         .string()
         .optional()
         .describe('Optional prompt text to enter into the dialog.'),
+      includeSnapshot,
     },
     handler: async (params, driver) => {
-      try {
-        const d = await driver.ensureDriver();
-        const alert = await d.switchTo().alert();
-
-        if (params.promptText) {
-          await alert.sendKeys(params.promptText);
-        }
-
-        if (params.action === 'accept') {
-          await alert.accept();
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: 'Successfully accepted the dialog.',
-              },
-            ],
-          };
-        } else {
-          await alert.dismiss();
-          return {
-            content: [
-              {
-                type: 'text' as const,
-                text: 'Successfully dismissed the dialog.',
-              },
-            ],
-          };
-        }
-      } catch (error) {
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: `No open dialog found or error handling dialog: ${error instanceof Error ? error.message : String(error)}`,
-            },
-          ],
-          isError: true,
-        };
-      }
+      await driver.handleDialog(params.action === 'accept', params.promptText);
+      // Handling the dialog may let the page navigate or open another one.
+      return act(
+        driver,
+        `Successfully ${params.action === 'accept' ? 'accepted' : 'dismissed'} the dialog.`,
+        params.includeSnapshot,
+        async () => undefined,
+      );
     },
   }),
 ];

@@ -7,7 +7,7 @@
 
 `safari-devtools-mcp` lets your coding agent (such as Claude, Cursor, Copilot or Gemini) control and inspect a live Safari browser on macOS. It acts as a Model-Context-Protocol (MCP) server, giving your AI coding assistant access to Safari DevTools for debugging, automation, and testing.
 
-Chrome developers get powerful AI debugging through [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) by Google. Safari developers should have something equivalent — this project brings that same experience to Safari, with matching tool names and parameter schemas so you can swap between browsers with minimal friction.
+It is the Safari counterpart to [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp): same tool names and closely matching parameters, so an agent that can debug your site in Chrome can check it in Safari the same way.
 
 ## [Changelog](./CHANGELOG.md) | [Contributing](./CONTRIBUTING.md)
 
@@ -15,20 +15,13 @@ Chrome developers get powerful AI debugging through [chrome-devtools-mcp](https:
 
 ## Why safari-devtools-mcp?
 
-This project uses **WebDriver** for capabilities that scripting alone cannot provide:
+Safari 27 includes [its own MCP server](https://webkit.org/blog/18136/introducing-the-safari-mcp-server-for-web-developers/). On Safari 27 and later this project runs on top of it, and adds:
 
-- **Network request/response body capture** — intercepts fetch and XHR calls with full headers, payloads, and timing
-- **DOM snapshots via accessibility tree** — stable element UIDs that survive page re-renders, not brittle CSS selectors
-- **CSS computed style inspection** — read any computed property from any element
-- **Cookie and storage management** — read, write, and delete cookies, localStorage, and sessionStorage
-- **Element-level screenshots** — capture individual elements, not just the full viewport
-- **Session auto-recovery** — detects dead SafariDriver sessions and reconnects transparently
-
-## Key features
-
-- **Browser debugging**: Capture console logs, inspect network requests, and evaluate JavaScript — with stack traces and full request/response details.
-- **Reliable automation**: Click, type, fill forms, drag and drop, and press keyboard shortcuts using accessibility-tree snapshots with stable UIDs.
-- **Native macOS integration**: Tab management via AppleScript for listing, switching, and controlling Safari tabs across windows
+- **Chrome-compatible tools**: `take_snapshot`, `click`, `fill_form`, `list_network_requests` and the rest work like their Chrome namesakes
+- **Tools Apple's server does not have**: cookies, localStorage and sessionStorage, computed styles, `wait_for`, file upload, drag and drop, element screenshots, light/dark emulation
+- **Fewer steps for the agent**: input tools report navigation, dialogs, new pages and new console errors, and can return a fresh snapshot in the same call
+- **iOS and WebKit checks**: viewport, safe areas, home screen readiness and CSS support
+- **Support for older Safari**: Safari 26 and earlier use a built-in WebDriver engine
 
 ## Requirements
 
@@ -38,12 +31,10 @@ This project uses **WebDriver** for capabilities that scripting alone cannot pro
 
 ### Safari setup
 
-1. Open Safari > Settings > Advanced > check **"Show features for web developers"**
-2. Develop menu > check **"Allow Remote Automation"**
-3. Authorize SafariDriver:
-   ```bash
-   sudo safaridriver --enable
-   ```
+1. Safari > Settings > Advanced > check **"Show features for web developers"**
+2. Safari > Settings > Developer > check **"Allow remote automation and external agents"** (on older versions: **"Allow Remote Automation"**)
+
+Or run `safaridriver --enable`, which asks for your password.
 
 ## Getting started
 
@@ -197,6 +188,15 @@ Use `--slim` to reduce token usage with shorter tool descriptions. Useful when w
 }
 ```
 
+### Engines
+
+| Engine      | Used for            | Notes                                                                                     |
+| ----------- | ------------------- | ----------------------------------------------------------------------------------------- |
+| `native`    | Safari 27+          | Works while Safari is open, records from page load, allows several sessions               |
+| `webdriver` | Safari 26 and older | One session at a time. Can read and set HttpOnly cookies. On Safari 27, quit Safari first |
+
+The right one is picked automatically. To choose yourself, add `--engine native` or `--engine webdriver` to `args`.
+
 ## Prompts (skills)
 
 The server exposes guided debugging workflows as MCP prompts. Clients that support prompts (e.g. Claude Desktop, Claude Code) can invoke them by name:
@@ -208,21 +208,21 @@ The server exposes guided debugging workflows as MCP prompts. Clients that suppo
 | `safari-specific-debugging` | Debug WebKit quirks — CSS prefixes, JS feature gaps, ITP/CORS issues             |
 | `performance-debugging`     | Performance analysis — Navigation Timing, Core Web Vitals, resource waterfall    |
 
-## Tools (45)
+## Tools (49)
 
 ### Debugging
 
-| Tool                    | Description                                                                   |
-| ----------------------- | ----------------------------------------------------------------------------- |
-| `list_console_messages` | List console messages with filtering by level (log, warn, error)              |
-| `get_console_message`   | Get a detailed message including stack trace and arguments                    |
-| `clear_console`         | Clear all captured console messages                                           |
-| `list_network_requests` | Monitor network requests — Fetch, XHR, and resource loads                     |
-| `get_network_request`   | Get full request/response details with headers and body                       |
-| `clear_network`         | Clear all captured network requests                                           |
-| `evaluate_script`       | Execute JavaScript in the browser context and return results                  |
-| `take_screenshot`       | Capture a PNG screenshot of the page or a specific element                    |
-| `take_snapshot`         | Accessibility-tree snapshot of the DOM with stable UIDs for element targeting |
+| Tool                    | Description                                                             |
+| ----------------------- | ----------------------------------------------------------------------- |
+| `list_console_messages` | List console messages with filtering by level (log, warn, error)        |
+| `get_console_message`   | Get a detailed message including stack trace and arguments              |
+| `clear_console`         | Clear all captured console messages                                     |
+| `list_network_requests` | Monitor network requests — Fetch, XHR, and resource loads               |
+| `get_network_request`   | Get full request/response details with headers and body                 |
+| `clear_network`         | Clear all captured network requests                                     |
+| `evaluate_script`       | Execute JavaScript in the browser context and return results            |
+| `take_screenshot`       | Capture a PNG of the viewport, the full page (Safari 27+) or an element |
+| `take_snapshot`         | Compact page snapshot with stable UIDs for element targeting            |
 
 ### Page content
 
@@ -237,13 +237,13 @@ The server exposes guided debugging workflows as MCP prompts. Clients that suppo
 
 | Tool            | Description                                                |
 | --------------- | ---------------------------------------------------------- |
-| `list_pages`    | List all open Safari tabs across windows                   |
+| `list_pages`    | List the pages open in the automation window               |
 | `select_page`   | Switch to a specific tab                                   |
 | `new_page`      | Open a new tab and navigate to a URL                       |
 | `close_page`    | Close a tab                                                |
 | `navigate_page` | Navigate to a URL, go back, forward, or reload             |
-| `wait_for`      | Wait for specific text to appear on the page               |
-| `resize_page`   | Resize the browser window                                  |
+| `wait_for`      | Wait for text, a CSS selector or a JavaScript condition    |
+| `resize_page`   | Resize the page to exact dimensions                        |
 | `handle_dialog` | Accept or dismiss browser dialogs (alert, confirm, prompt) |
 
 ### Scroll
@@ -282,9 +282,22 @@ The server exposes guided debugging workflows as MCP prompts. Clients that suppo
 | `fill`          | Type into an input field or select from a dropdown   |
 | `fill_form`     | Fill multiple form fields at once                    |
 | `type_text`     | Type text into the currently focused element         |
-| `drag`          | Drag and drop between elements or coordinates        |
+| `drag`          | Drag and drop between elements                       |
 | `press_key`     | Press a key or combination (e.g., `Meta+A`, `Enter`) |
 | `upload_file`   | Upload a file through a file input                   |
+
+Input tools accept `includeSnapshot: true` to return the updated page in the same call.
+
+### Emulation
+
+| Tool                     | Description                                                             |
+| ------------------------ | ----------------------------------------------------------------------- |
+| `set_color_scheme`       | Emulate light or dark mode                                              |
+| `get_color_scheme`       | Check the active color scheme                                           |
+| `set_device_emulation`   | Give the page an iPhone or iPad size, pixel ratio, touch and user agent |
+| `reset_device_emulation` | Undo device emulation                                                   |
+
+Device emulation resizes Safari on the Mac. It does not run iOS Safari.
 
 ### iOS Safari validation
 
@@ -298,32 +311,35 @@ The server exposes guided debugging workflows as MCP prompts. Clients that suppo
 ## Architecture
 
 ```
-MCP Client (Claude, Cursor, etc.)
-    | stdio (MCP protocol)
+MCP client (Claude, Cursor, etc.)
+    | stdio
     v
-Safari DevTools MCP Server
+Safari DevTools MCP server
     |
     v
-+-------------------------------+
-|  SafariDriver                 |
-|  +-- Selenium WebDriver       | <-- Browser automation
-|  +-- JS Injection             | <-- Console/Network capture
-|  +-- AppleScript (osascript)  | <-- Native tab management
-+-------------------------------+
+BrowserDriver: snapshots, waits, storage, styles (page JavaScript)
     |
-    v
-Safari Browser
+    +-- NativeDriver --> safaridriver --mcp --> Safari 27+
+    +-- SafariDriver --> Selenium WebDriver --> older Safari
 ```
 
 ## Known limitations
 
-- **Single session**: Safari only allows one WebDriver session at a time. Running multiple instances is not supported.
-- **macOS only**: Safari and SafariDriver are Apple-exclusive — this server does not work on Linux or Windows.
-- **No headless mode**: Safari does not support headless operation. A visible browser window is required.
-- **Console pre-injection gap**: Console messages logged before the capture script is injected are not captured.
-- **Network pre-injection gap**: Network requests made before injection are backfilled via the Performance API with limited detail (timing and size, but no headers or status codes).
-- **PNG only**: Safari WebDriver only supports PNG screenshots — no JPEG or WebP. Full-page capture is not available.
-- **AppleScript permissions**: Tab management features require macOS Accessibility permissions for `osascript`.
+- **macOS only**, and Safari needs a visible window. There is no headless mode.
+- **PNG only** for screenshots.
+
+Safari 27+ (`native`):
+
+- `get_network_request` takes about 5 seconds, because Safari's own server does.
+- Bodies of requests sent while the page is still loading are not available. Response bodies are.
+- HttpOnly cookies are not visible.
+- Key combinations such as `Meta+A` reach the page, but do not trigger browser shortcuts. Right-click, double-click and drag are sent as page events.
+
+Older Safari (`webdriver`):
+
+- Only one session at a time.
+- Console messages logged while the page loads are missed. Requests from that time are listed without headers or status.
+- No full-page screenshots.
 
 ## Credits
 

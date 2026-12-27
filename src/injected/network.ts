@@ -111,7 +111,11 @@ export const NETWORK_CAPTURE_SCRIPT = `
     var args = arguments;
     var request;
     try {
-      request = new Request(args[0], args[1]);
+      // Never touch the page's own body: reading it here would use it up.
+      var source = args[0] instanceof Request ? args[0].clone() : args[0];
+      var init = args[1] ? Object.assign({}, args[1]) : undefined;
+      if (init) delete init.body;
+      request = new Request(source, init);
     } catch(e) {
       return originalFetch.apply(this, args);
     }
@@ -152,6 +156,14 @@ export const NETWORK_CAPTURE_SCRIPT = `
       }
     } catch(e) {}
 
+    try {
+      if (args[0] instanceof Request && args[0].body && !entry.requestBody) {
+        args[0].clone().text().then(function(body) {
+          entry.requestBody = body;
+        }).catch(function() {});
+      }
+    } catch(e) {}
+
     window.__safariDevToolsNetworkLogs.push(entry);
     window.__safariDevToolsInterceptedUrls.set(entry.url + '|' + Math.round(entry.startTime), true);
 
@@ -166,6 +178,16 @@ export const NETWORK_CAPTURE_SCRIPT = `
         response.headers.forEach(function(value, key) {
           entry.responseHeaders[key] = value;
         });
+      } catch(e) {}
+
+      // Keep text bodies so get_network_request can show them
+      try {
+        if (/json|text|xml|javascript|graphql/i.test(entry.mimeType) && !/event-stream/i.test(entry.mimeType)) {
+          response.clone().text().then(function(body) {
+            entry.responseBody = body.substring(0, 20000);
+            entry.decodedBodySize = body.length;
+          }).catch(function() {});
+        }
       } catch(e) {}
 
       return response;
@@ -184,7 +206,7 @@ export const NETWORK_CAPTURE_SCRIPT = `
   XMLHttpRequest.prototype.open = function(method, url) {
     this.__safariDevToolsMeta = {
       method: method,
-      url: String(url),
+      url: new URL(String(url), document.baseURI).href,
       requestHeaders: {}
     };
     return originalXHROpen.apply(this, arguments);
@@ -254,6 +276,7 @@ export const NETWORK_CAPTURE_SCRIPT = `
           if (responseText) {
             entry.decodedBodySize = responseText.length;
             entry.encodedBodySize = responseText.length;
+            entry.responseBody = responseText.substring(0, 20000);
           }
         } catch(e) {}
       });

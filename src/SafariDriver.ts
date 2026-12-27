@@ -1,309 +1,205 @@
 /**
- * Safari WebDriver manager.
- * Handles browser automation via safaridriver + Selenium WebDriver.
+ * Selenium WebDriver engine, for Safari versions without Apple's own MCP
+ * server (Safari 26 and older), or with `--engine webdriver`.
  */
 
-import {Builder, type ThenableWebDriver} from 'selenium-webdriver';
-import safari from 'selenium-webdriver/safari.js';
+import {
+  Builder,
+  Capabilities,
+  Key,
+  error as webdriverError,
+  type WebDriver,
+  type WebElement,
+} from 'selenium-webdriver';
+import {BrowserDriver, DialogOpenError, PageIds} from './BrowserDriver.js';
 import {CONSOLE_CAPTURE_SCRIPT} from './injected/console.js';
 import {NETWORK_CAPTURE_SCRIPT} from './injected/network.js';
-import {SNAPSHOT_SCRIPT} from './injected/snapshot.js';
 import type {
   ConsoleLogEntry,
+  CookieEntry,
   NetworkLogEntry,
   PageInfo,
-  SnapshotNode,
 } from './types.js';
 
-export class SafariDriver {
-  private driver: ThenableWebDriver | null = null;
-  private initialized = false;
-  private injectedOnPages = new Set<string>();
+export class SafariDriver extends BrowserDriver {
+  readonly engine = 'webdriver';
+  readonly cookieCaveat = null;
 
-  async ensureDriver(): Promise<ThenableWebDriver> {
+  private driver: WebDriver | null = null;
+  private starting: Promise<WebDriver> | null = null;
+  private pageIds = new PageIds();
+
+  /** @param capabilities extra WebDriver capabilities, such as a device */
+  constructor(private readonly capabilities: Record<string, unknown> = {}) {
+    super();
+  }
+
+  private async ensureDriver(): Promise<WebDriver> {
     if (this.driver) {
-      // Health check: verify the session is still alive
       try {
-        await this.driver.getTitle();
-      } catch {
-        // Session is dead — clean up and recreate
-        this.driver = null;
-        this.initialized = false;
-        this.injectedOnPages.clear();
+        await this.driver.getWindowHandle();
+        return this.driver;
+      } catch (error) {
+        if (error instanceof webdriverError.NoSuchWindowError) {
+          const [other] = await this.driver.getAllWindowHandles();
+          if (other) {
+            await this.driver.switchTo().window(other);
+            return this.driver;
+          }
+        }
+        // The session is gone: start a new one.
+        await this.close();
       }
     }
+    this.starting ??= this.startSession().finally(() => {
+      this.starting = null;
+    });
+    return this.starting;
+  }
 
-    if (!this.driver) {
-      const options = new safari.Options();
-      this.driver = new Builder()
-        .forBrowser('safari')
-        .setSafariOptions(options)
+  private async startSession(): Promise<WebDriver> {
+    try {
+      const driver = await new Builder()
+        .withCapabilities(
+          new Capabilities({
+            browserName: 'safari',
+            unhandledPromptBehavior: 'ignore',
+            ...this.capabilities,
+          }),
+        )
         .build();
-      this.initialized = true;
+      this.driver = driver;
+      return driver;
+    } catch (error) {
+      throw new Error(sessionHelp(error), {cause: error});
     }
-    return this.driver;
   }
 
-  async isReady(): Promise<boolean> {
-    return this.initialized && this.driver !== null;
-  }
-
-  /**
-   * Wait for the page to be ready: document.readyState === 'complete',
-   * then wait for DOM to stabilize (no mutations for 100ms).
-   */
-  private async waitForPageReady(timeout = 10000): Promise<void> {
+  async execute<T>(script: string, ...args: unknown[]): Promise<T> {
     const driver = await this.ensureDriver();
-
-    // Phase 1: Wait for document.readyState === 'complete'
-    const start = Date.now();
-    while (Date.now() - start < timeout) {
-      const state = await driver.executeScript<string>(
-        'return document.readyState;',
-      );
-      if (state === 'complete') break;
-      await new Promise(r => setTimeout(r, 50));
+    try {
+      return await driver.executeScript<T>(script, ...args);
+    } catch (error) {
+      if (error instanceof webdriverError.UnexpectedAlertOpenError) {
+        throw new DialogOpenError((await this.openDialogMessage()) ?? '');
+      }
+      throw error;
     }
-
-    // Phase 2: Wait for DOM stability (no mutations for 100ms)
-    await driver
-      .executeAsyncScript(
-        `
-      const done = arguments[arguments.length - 1];
-      const timeout = ${Math.max(0, timeout - (Date.now() - start))};
-      let timer = setTimeout(() => done(), 100);
-      const observer = new MutationObserver(() => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          observer.disconnect();
-          done();
-        }, 100);
-      });
-      observer.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-      });
-      setTimeout(() => {
-        observer.disconnect();
-        done();
-      }, Math.min(timeout, 3000));
-    `,
-      )
-      .catch(() => {
-        // Ignore errors from page transitions
-      });
   }
 
-  /**
-   * Inject console and network capture scripts into the current page.
-   * Uses a page-URL-based guard so we re-inject after navigations.
-   */
-  async injectCaptureScripts(): Promise<void> {
+  private async find(uid: string): Promise<WebElement> {
     const driver = await this.ensureDriver();
-    const currentUrl = await driver.getCurrentUrl();
+    try {
+      return await driver.findElement({css: `[data-safari-uid="${uid}"]`});
+    } catch (error) {
+      if (error instanceof webdriverError.NoSuchElementError) {
+        throw new Error(
+          `No element with uid "${uid}" on this page. Take a new snapshot.`,
+          {cause: error},
+        );
+      }
+      throw error;
+    }
+  }
 
-    // Always check if scripts are still present (page may have navigated)
-    const isInjected = await driver.executeScript<boolean>(
+  /** Console and network capture lives in the page, so add it if missing. */
+  private async injectCaptureScripts(): Promise<void> {
+    const injected = await this.execute<boolean>(
       'return !!window.__safariDevToolsConsoleInitialized;',
     );
-
-    if (!isInjected) {
-      await driver.executeScript(CONSOLE_CAPTURE_SCRIPT);
-      await driver.executeScript(NETWORK_CAPTURE_SCRIPT);
-      this.injectedOnPages.add(currentUrl);
-    }
+    if (injected) return;
+    await this.execute(CONSOLE_CAPTURE_SCRIPT);
+    await this.execute(NETWORK_CAPTURE_SCRIPT);
   }
 
   // ---- Navigation ----
 
-  async navigate(url: string): Promise<void> {
+  protected async loadUrl(url: string): Promise<void> {
     const driver = await this.ensureDriver();
     await driver.get(url);
-    await this.waitForPageReady();
     await this.injectCaptureScripts();
   }
 
   async goBack(): Promise<void> {
-    const driver = await this.ensureDriver();
-    await driver.navigate().back();
-    await this.waitForPageReady();
+    await (await this.ensureDriver()).navigate().back();
+    await this.waitForQuietDom();
     await this.injectCaptureScripts();
   }
 
   async goForward(): Promise<void> {
-    const driver = await this.ensureDriver();
-    await driver.navigate().forward();
-    await this.waitForPageReady();
+    await (await this.ensureDriver()).navigate().forward();
+    await this.waitForQuietDom();
     await this.injectCaptureScripts();
   }
 
   async reload(): Promise<void> {
-    const driver = await this.ensureDriver();
-    await driver.navigate().refresh();
-    await this.waitForPageReady();
+    await (await this.ensureDriver()).navigate().refresh();
+    await this.waitForQuietDom();
     await this.injectCaptureScripts();
   }
 
-  async getCurrentUrl(): Promise<string> {
+  protected async setWindowSize(width: number, height: number): Promise<void> {
     const driver = await this.ensureDriver();
-    return driver.getCurrentUrl();
+    await driver.manage().window().setRect({width, height});
   }
 
-  async getTitle(): Promise<string> {
-    const driver = await this.ensureDriver();
-    return driver.getTitle();
-  }
+  // ---- Console and network ----
 
-  // ---- Console ----
-
-  async getConsoleLogs(options?: {
-    types?: string[];
-    pageSize?: number;
-    pageIdx?: number;
-  }): Promise<ConsoleLogEntry[]> {
-    const driver = await this.ensureDriver();
+  async getConsoleLogs(): Promise<ConsoleLogEntry[]> {
     await this.injectCaptureScripts();
-
-    let logs = await driver.executeScript<ConsoleLogEntry[]>(
-      'return window.__safariDevToolsConsoleLogs || [];',
-    );
-
-    if (options?.types && options.types.length > 0) {
-      logs = logs.filter(l => options.types!.includes(l.level));
-    }
-
-    if (options?.pageSize !== undefined) {
-      const idx = options.pageIdx ?? 0;
-      const start = idx * options.pageSize;
-      logs = logs.slice(start, start + options.pageSize);
-    }
-
-    return logs;
+    return this.execute('return window.__safariDevToolsConsoleLogs || [];');
   }
 
-  async getConsoleMessage(msgid: number): Promise<ConsoleLogEntry | null> {
-    const driver = await this.ensureDriver();
-    await this.injectCaptureScripts();
-
-    const log = await driver.executeScript<ConsoleLogEntry | null>(
-      `return (window.__safariDevToolsConsoleLogs || []).find(l => l.msgid === ${msgid}) || null;`,
-    );
-    return log;
+  async clearConsoleLogs(): Promise<void> {
+    await this.execute('window.__safariDevToolsConsoleLogs = [];');
   }
 
-  // ---- Network ----
-
-  async getNetworkLogs(options?: {
-    resourceTypes?: string[];
-    pageSize?: number;
-    pageIdx?: number;
-  }): Promise<NetworkLogEntry[]> {
-    const driver = await this.ensureDriver();
+  async getNetworkLogs(): Promise<NetworkLogEntry[]> {
     await this.injectCaptureScripts();
-
-    let logs = await driver.executeScript<NetworkLogEntry[]>(
-      'return window.__safariDevToolsNetworkLogs || [];',
-    );
-
-    if (options?.resourceTypes && options.resourceTypes.length > 0) {
-      logs = logs.filter(l => options.resourceTypes!.includes(l.resourceType));
-    }
-
-    if (options?.pageSize !== undefined) {
-      const idx = options.pageIdx ?? 0;
-      const start = idx * options.pageSize;
-      logs = logs.slice(start, start + options.pageSize);
-    }
-
-    return logs;
+    return this.execute('return window.__safariDevToolsNetworkLogs || [];');
   }
 
   async getNetworkRequest(reqid: number): Promise<NetworkLogEntry | null> {
-    const driver = await this.ensureDriver();
-    await this.injectCaptureScripts();
-
-    const log = await driver.executeScript<NetworkLogEntry | null>(
-      `return (window.__safariDevToolsNetworkLogs || []).find(l => l.reqid === ${reqid}) || null;`,
-    );
-    return log;
+    const logs = await this.getNetworkLogs();
+    return logs.find(l => l.reqid === reqid) ?? null;
   }
 
-  // ---- JavaScript Evaluation ----
+  async clearNetworkLogs(): Promise<void> {
+    await this.execute(
+      `window.__safariDevToolsNetworkLogs = [];
+      if (window.__safariDevToolsInterceptedUrls) window.__safariDevToolsInterceptedUrls.clear();`,
+    );
+  }
 
-  async evaluateScript(fn: string, args?: string[]): Promise<string> {
-    const driver = await this.ensureDriver();
-    await this.injectCaptureScripts();
+  // ---- Screenshots ----
 
-    // If args are UIDs, resolve them to elements first
-    if (args && args.length > 0) {
-      const argsScript = args
-        .map(uid => `document.querySelector('[data-safari-uid="${uid}"]')`)
-        .join(', ');
-      const result = await driver.executeScript<unknown>(
-        `return JSON.stringify(await (${fn})(${argsScript}));`,
+  async takeScreenshot(options?: {fullPage?: boolean}): Promise<string> {
+    if (options?.fullPage) {
+      throw new Error(
+        'Full-page screenshots need Safari 27 or later. Scroll and capture the viewport instead.',
       );
-      return String(result ?? 'undefined');
     }
-
-    const result = await driver.executeScript<unknown>(
-      `return JSON.stringify(await (${fn})());`,
-    );
-    return String(result ?? 'undefined');
-  }
-
-  /**
-   * Execute a JavaScript expression in the page context.
-   * Unlike `evaluateScript`, this does not wrap code in a function or
-   * JSON-stringify the result. The provided string must be a valid
-   * expression (or an IIFE), since it is executed as `return ${expression}`.
-   * This is useful for expression-based reads or side-effects written as
-   * IIFEs, such as style overrides or matchMedia patches.
-   */
-  async runScript<T = unknown>(expression: string): Promise<T> {
-    const driver = await this.ensureDriver();
-    return driver.executeScript<T>(`return ${expression}`);
-  }
-
-  // ---- Screenshot ----
-
-  async takeScreenshot(): Promise<string> {
-    const driver = await this.ensureDriver();
-    return driver.takeScreenshot();
+    return (await this.ensureDriver()).takeScreenshot();
   }
 
   async takeElementScreenshot(uid: string): Promise<string> {
-    const driver = await this.ensureDriver();
-    const element = await driver.findElement({
-      css: `[data-safari-uid="${uid}"]`,
-    });
-    return element.takeScreenshot();
-  }
-
-  // ---- DOM Snapshot ----
-
-  async takeSnapshot(verbose?: boolean): Promise<SnapshotNode> {
-    const driver = await this.ensureDriver();
-    const result = await driver.executeScript<SnapshotNode>(
-      SNAPSHOT_SCRIPT + `\nreturn __safariDevToolsTakeSnapshot(${!!verbose});`,
-    );
-    return result;
+    return (await this.find(uid)).takeScreenshot();
   }
 
   // ---- Element Interaction ----
 
   async clickElement(uid: string, dblClick?: boolean): Promise<void> {
     const driver = await this.ensureDriver();
-    const element = await driver.findElement({
-      css: `[data-safari-uid="${uid}"]`,
-    });
+    const element = await this.find(uid);
     if (dblClick) {
       const actions = driver.actions({async: true});
       await actions.doubleClick(element).perform();
     } else {
+      await this.expectEvent('click');
       await element.click();
+      // iOS delivers taps a moment after the command returns.
+      await this.eventLanded(500);
     }
-    await this.injectCaptureScripts();
   }
 
   async clickAtCoordinates(
@@ -328,37 +224,18 @@ export class SafariDriver {
 
   async hoverElement(uid: string): Promise<void> {
     const driver = await this.ensureDriver();
-    const element = await driver.findElement({
-      css: `[data-safari-uid="${uid}"]`,
-    });
+    const element = await this.find(uid);
     const actions = driver.actions({async: true});
     await actions.move({origin: element}).perform();
   }
 
   async fillElement(uid: string, value: string): Promise<void> {
-    const driver = await this.ensureDriver();
-    const element = await driver.findElement({
-      css: `[data-safari-uid="${uid}"]`,
-    });
+    const element = await this.find(uid);
 
     // Check if it's a select element
     const tagName = await element.getTagName();
     if (tagName.toLowerCase() === 'select') {
-      // Find and click the option with matching text
-      await driver.executeScript(
-        `
-        const select = document.querySelector('[data-safari-uid="${uid}"]');
-        const options = select.options;
-        for (let i = 0; i < options.length; i++) {
-          if (options[i].text === arguments[0] || options[i].value === arguments[0]) {
-            select.value = options[i].value;
-            select.dispatchEvent(new Event('change', { bubbles: true }));
-            break;
-          }
-        }
-      `,
-        value,
-      );
+      await this.selectOption(uid, value, value);
     } else {
       await element.clear();
       await element.sendKeys(value);
@@ -377,7 +254,6 @@ export class SafariDriver {
   async pressKey(key: string): Promise<void> {
     const driver = await this.ensureDriver();
     // Parse key combinations like "Control+A", "Meta+Shift+R"
-    const {Key} = await import('selenium-webdriver');
     const parts = key.split('+');
     const modifiers: string[] = [];
     const mainKey = parts[parts.length - 1];
@@ -450,21 +326,14 @@ export class SafariDriver {
 
   async dragElement(fromUid: string, toUid: string): Promise<void> {
     const driver = await this.ensureDriver();
-    const from = await driver.findElement({
-      css: `[data-safari-uid="${fromUid}"]`,
-    });
-    const to = await driver.findElement({
-      css: `[data-safari-uid="${toUid}"]`,
-    });
+    const from = await this.find(fromUid);
+    const to = await this.find(toUid);
     const actions = driver.actions({async: true});
     await actions.dragAndDrop(from, to).perform();
   }
 
   async uploadFile(uid: string, filePath: string): Promise<void> {
-    const driver = await this.ensureDriver();
-    const element = await driver.findElement({
-      css: `[data-safari-uid="${uid}"]`,
-    });
+    const element = await this.find(uid);
     await element.sendKeys(filePath);
   }
 
@@ -472,407 +341,80 @@ export class SafariDriver {
 
   async rightClick(uid: string): Promise<void> {
     const driver = await this.ensureDriver();
-    const element = await driver.findElement({
-      css: `[data-safari-uid="${uid}"]`,
-    });
+    const element = await this.find(uid);
     const actions = driver.actions({async: true});
     await actions.contextClick(element).perform();
   }
 
-  // ---- Select Option ----
+  // ---- Dialogs ----
 
-  async selectOption(
-    uid: string,
-    value?: string,
-    label?: string,
-  ): Promise<void> {
+  protected async openDialogMessage(): Promise<string | null> {
     const driver = await this.ensureDriver();
-    await driver.executeScript(
-      `
-      var select = document.querySelector('[data-safari-uid="${uid}"]');
-      if (!select || select.tagName !== 'SELECT') throw new Error('Element is not a <select>');
-      var options = select.options;
-      for (var i = 0; i < options.length; i++) {
-        if ((arguments[0] && options[i].value === arguments[0]) ||
-            (arguments[1] && options[i].text === arguments[1])) {
-          select.selectedIndex = i;
-          select.dispatchEvent(new Event('change', {bubbles: true}));
-          return;
-        }
-      }
-      throw new Error('Option not found');
-      `,
-      value ?? '',
-      label ?? '',
-    );
-  }
-
-  // ---- Clear Logs ----
-
-  async clearConsoleLogs(): Promise<void> {
-    const driver = await this.ensureDriver();
-    await driver.executeScript(
-      'window.__safariDevToolsConsoleLogs = [];' +
-        ' window.__safariDevToolsConsoleMsgId = 0;',
-    );
-  }
-
-  async clearNetworkLogs(): Promise<void> {
-    const driver = await this.ensureDriver();
-    await driver.executeScript(
-      'window.__safariDevToolsNetworkLogs = [];' +
-        ' window.__safariDevToolsNetworkReqId = 0;' +
-        ' if (window.__safariDevToolsInterceptedUrls)' +
-        ' window.__safariDevToolsInterceptedUrls.clear();',
-    );
-  }
-
-  // ---- Page Content ----
-
-  async getPageContent(): Promise<{
-    title: string;
-    url: string;
-    text: string;
-  }> {
-    const driver = await this.ensureDriver();
-    const title = await driver.getTitle();
-    const url = await driver.getCurrentUrl();
-    const text = await driver.executeScript<string>(
-      'var t = (document.body || document.documentElement).innerText || "";' +
-        ' return t.length > 10000 ? t.substring(0, 10000) + "... [truncated]" : t;',
-    );
-    return {title, url, text};
-  }
-
-  async getHtmlSource(): Promise<string> {
-    const driver = await this.ensureDriver();
-    return driver.executeScript<string>(
-      'return document.documentElement.outerHTML;',
-    );
-  }
-
-  async extractLinks(): Promise<{href: string; text: string; rel: string}[]> {
-    const driver = await this.ensureDriver();
-    return driver.executeScript(
-      `var links = document.querySelectorAll('a[href]');
-      var result = [];
-      for (var i = 0; i < links.length; i++) {
-        result.push({
-          href: links[i].href,
-          text: (links[i].textContent || '').trim().substring(0, 200),
-          rel: links[i].getAttribute('rel') || ''
-        });
-      }
-      return result;`,
-    );
-  }
-
-  async extractMeta(): Promise<{name: string; content: string}[]> {
-    const driver = await this.ensureDriver();
-    return driver.executeScript(
-      `var metas = document.querySelectorAll('meta[name], meta[property]');
-      var result = [];
-      for (var i = 0; i < metas.length; i++) {
-        result.push({
-          name: metas[i].getAttribute('name') || metas[i].getAttribute('property') || '',
-          content: metas[i].getAttribute('content') || ''
-        });
-      }
-      return result;`,
-    );
-  }
-
-  // ---- Scroll ----
-
-  async scroll(direction: string, amount: number): Promise<void> {
-    const driver = await this.ensureDriver();
-    const scrollMap: Record<string, [number, number]> = {
-      up: [0, -amount],
-      down: [0, amount],
-      left: [-amount, 0],
-      right: [amount, 0],
-    };
-    const [x, y] = scrollMap[direction] ?? [0, 0];
-    await driver.executeScript(`window.scrollBy(${x}, ${y});`);
-  }
-
-  async scrollToElement(uid: string): Promise<void> {
-    const driver = await this.ensureDriver();
-    await driver.executeScript(
-      `var el = document.querySelector('[data-safari-uid="${uid}"]');` +
-        ` if (el) el.scrollIntoView({behavior: 'smooth', block: 'center'});`,
-    );
-  }
-
-  // ---- Page/Window Management ----
-
-  async resizePage(width: number, height: number): Promise<void> {
-    const driver = await this.ensureDriver();
-    const window = driver.manage().window();
-    await window.setRect({width, height});
-  }
-
-  // ---- Wait ----
-
-  async waitForText(texts: string[], timeout?: number): Promise<string> {
-    const driver = await this.ensureDriver();
-    const timeoutMs = timeout ?? 30000;
-    const startTime = Date.now();
-
-    while (Date.now() - startTime < timeoutMs) {
-      for (const text of texts) {
-        const found = await driver.executeScript<boolean>(
-          `return document.body && document.body.innerText.includes(${JSON.stringify(text)});`,
-        );
-        if (found) {
-          return text;
-        }
-      }
-      await new Promise(r => setTimeout(r, 250));
+    try {
+      return await driver.switchTo().alert().getText();
+    } catch (error) {
+      if (error instanceof webdriverError.NoSuchAlertError) return null;
+      throw error;
     }
-
-    throw new Error(
-      `Timeout waiting for text: ${JSON.stringify(texts)} after ${timeoutMs}ms`,
-    );
   }
 
-  async waitForSelector(
-    selector: string,
-    options?: {visible?: boolean; timeout?: number},
-  ): Promise<void> {
+  async handleDialog(accept: boolean, promptText?: string): Promise<void> {
     const driver = await this.ensureDriver();
-    const timeoutMs = options?.timeout ?? 30000;
-    const checkVisible = options?.visible ?? false;
-    const startTime = Date.now();
-
-    const script = checkVisible
-      ? `
-        const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return false;
-        const style = window.getComputedStyle(el);
-        return style.display !== 'none'
-          && style.visibility !== 'hidden'
-          && style.opacity !== '0'
-          && el.offsetWidth > 0
-          && el.offsetHeight > 0;
-      `
-      : `return !!document.querySelector(${JSON.stringify(selector)});`;
-
-    while (Date.now() - startTime < timeoutMs) {
-      const found = await driver.executeScript<boolean>(
-        checkVisible ? `return (function() { ${script} })();` : script,
-      );
-      if (found) return;
-      await new Promise(r => setTimeout(r, 250));
-    }
-
-    const mode = checkVisible ? 'visible' : 'present';
-    throw new Error(
-      `Timeout waiting for selector "${selector}" to be ${mode} after ${timeoutMs}ms`,
-    );
+    const alert = driver.switchTo().alert();
+    if (accept && promptText !== undefined) await alert.sendKeys(promptText);
+    await (accept ? alert.accept() : alert.dismiss());
   }
 
-  async waitForFunction(predicate: string, timeout?: number): Promise<void> {
-    const driver = await this.ensureDriver();
-    const timeoutMs = timeout ?? 30000;
-    const startTime = Date.now();
+  // ---- Tabs ----
 
-    while (Date.now() - startTime < timeoutMs) {
-      const result = await driver.executeScript<boolean>(
-        `try { return !!(${predicate}); } catch { return false; }`,
-      );
-      if (result) return;
-      await new Promise(r => setTimeout(r, 250));
-    }
-
-    throw new Error(
-      `Timeout waiting for predicate to be truthy after ${timeoutMs}ms`,
-    );
+  protected async tabHandles(): Promise<string[]> {
+    return (await this.ensureDriver()).getAllWindowHandles();
   }
-
-  // ---- Tab management via AppleScript ----
 
   async listPages(): Promise<PageInfo[]> {
-    const {execSync} = await import('child_process');
-    try {
-      const script = `
-        tell application "Safari"
-          set tabList to {}
-          set windowList to every window
-          repeat with w in windowList
-            set tabItems to every tab of w
-            repeat with t in tabItems
-              set tabURL to URL of t
-              set tabName to name of t
-              set end of tabList to tabURL & "|||" & tabName
-            end repeat
-          end repeat
-          set AppleScript's text item delimiters to "\\n"
-          return tabList as text
-        end tell
-      `;
-      const result = execSync(
-        `osascript -e '${script.replace(/'/g, "'\\''")}'`,
-        {
-          encoding: 'utf-8',
-          timeout: 5000,
-        },
-      ).trim();
-
-      if (!result) return [];
-
-      const currentUrl = await this.getCurrentUrl();
-      return result.split('\n').map((line, idx) => {
-        const [url, title] = line.split('|||');
-        return {
-          pageId: idx,
-          url: url || '',
-          title: title || '',
-          isSelected: url === currentUrl,
-        };
+    const driver = await this.ensureDriver();
+    const current = await driver.getWindowHandle();
+    const pages: PageInfo[] = [];
+    for (const handle of await driver.getAllWindowHandles()) {
+      await driver.switchTo().window(handle);
+      pages.push({
+        pageId: this.pageIds.idFor(handle),
+        url: await driver.getCurrentUrl(),
+        title: await driver.getTitle(),
+        isSelected: handle === current,
       });
-    } catch (e) {
-      // Fallback: return current page with warning
-      const url = await this.getCurrentUrl();
-      const title = await this.getTitle();
-      const warning = e instanceof Error ? e.message : String(e);
-      return [
-        {
-          pageId: 0,
-          url,
-          title,
-          isSelected: true,
-          warning: `AppleScript tab listing failed (${warning}). Showing current page only. Ensure Safari is running and Accessibility permissions are granted.`,
-        },
-      ];
     }
+    await driver.switchTo().window(current);
+    return pages;
   }
 
   async selectPage(pageId: number): Promise<void> {
-    const {execSync} = await import('child_process');
-    const tabIndex = pageId + 1; // AppleScript is 1-indexed
-    try {
-      const script = `
-        tell application "Safari"
-          set tabCount to 0
-          set windowList to every window
-          repeat with w in windowList
-            set tabItems to every tab of w
-            repeat with idx from 1 to count of tabItems
-              if tabCount + idx is equal to ${tabIndex} then
-                set current tab of w to item idx of tabItems
-                set index of w to 1
-                return
-              end if
-            end repeat
-            set tabCount to tabCount + (count of tabItems)
-          end repeat
-        end tell
-      `;
-      execSync(`osascript -e '${script.replace(/'/g, "'\\''")}'`, {
-        encoding: 'utf-8',
-        timeout: 5000,
-      });
-    } catch {
-      throw new Error(`Failed to select page with ID ${pageId}`);
-    }
+    const driver = await this.ensureDriver();
+    const handle = this.pageIds.handleFor(pageId, await this.tabHandles());
+    await driver.switchTo().window(handle);
   }
 
-  async newPage(url: string): Promise<{warning?: string}> {
-    const {execSync} = await import('child_process');
-    try {
-      const script = `
-        tell application "Safari"
-          tell window 1
-            set newTab to make new tab with properties {URL:"${url}"}
-            set current tab to newTab
-          end tell
-        end tell
-      `;
-      execSync(`osascript -e '${script.replace(/'/g, "'\\''")}'`, {
-        encoding: 'utf-8',
-        timeout: 5000,
-      });
-      return {};
-    } catch (e) {
-      // Fallback to WebDriver navigation
-      await this.navigate(url);
-      const msg = e instanceof Error ? e.message : String(e);
-      return {
-        warning: `AppleScript new-tab failed (${msg}). Fell back to WebDriver navigation — page opened but not as a new tab. Ensure Accessibility permissions are granted.`,
-      };
-    }
+  async newPage(url: string): Promise<void> {
+    const driver = await this.ensureDriver();
+    await driver.switchTo().newWindow('tab');
+    await this.navigate(url);
   }
 
   async closePage(pageId: number): Promise<void> {
-    const {execSync} = await import('child_process');
-    const tabIndex = pageId + 1;
-    try {
-      const script = `
-        tell application "Safari"
-          set tabCount to 0
-          set windowList to every window
-          repeat with w in windowList
-            set tabItems to every tab of w
-            if (count of tabItems) is 1 and (count of windowList) is 1 then
-              error "Cannot close the last open page."
-            end if
-            repeat with idx from 1 to count of tabItems
-              if tabCount + idx is equal to ${tabIndex} then
-                close item idx of tabItems
-                return
-              end if
-            end repeat
-            set tabCount to tabCount + (count of tabItems)
-          end repeat
-        end tell
-      `;
-      execSync(`osascript -e '${script.replace(/'/g, "'\\''")}'`, {
-        encoding: 'utf-8',
-        timeout: 5000,
-      });
-    } catch (e) {
-      throw new Error(
-        e instanceof Error ? e.message : `Failed to close page ${pageId}`,
-      );
-    }
-  }
-
-  // ---- CSS ----
-
-  async getComputedStyle(
-    uid: string,
-    properties: string[],
-  ): Promise<Record<string, string> | null> {
     const driver = await this.ensureDriver();
-    return driver.executeScript<Record<string, string> | null>(
-      `
-      const el = document.querySelector('[data-safari-uid="${uid}"]');
-      if (!el) return null;
-      const cs = window.getComputedStyle(el);
-      const result = {};
-      for (const prop of arguments[0]) {
-        result[prop] = cs.getPropertyValue(prop);
-      }
-      return result;
-      `,
-      properties,
-    );
+    const current = await driver.getWindowHandle();
+    const open = await driver.getAllWindowHandles();
+    const handle = this.pageIds.handleFor(pageId, open);
+    const [other] = open.filter(h => h !== handle);
+    if (!other) throw new Error('The last open page cannot be closed.');
+    await driver.switchTo().window(handle);
+    await driver.close();
+    await driver.switchTo().window(handle === current ? other : current);
   }
 
   // ---- Cookies ----
 
-  async getCookies(): Promise<
-    {
-      name: string;
-      value: string;
-      domain?: string;
-      path?: string;
-      secure?: boolean;
-      httpOnly?: boolean;
-      expiry?: number;
-    }[]
-  > {
+  async getCookies(): Promise<CookieEntry[]> {
     const driver = await this.ensureDriver();
     const cookies = await driver.manage().getCookies();
     return cookies.map(c => ({
@@ -884,15 +426,7 @@ export class SafariDriver {
     }));
   }
 
-  async setCookie(cookie: {
-    name: string;
-    value: string;
-    domain?: string;
-    path?: string;
-    secure?: boolean;
-    httpOnly?: boolean;
-    expiry?: number;
-  }): Promise<void> {
+  async setCookie(cookie: CookieEntry): Promise<void> {
     const driver = await this.ensureDriver();
     await driver.manage().addCookie(cookie);
   }
@@ -907,52 +441,27 @@ export class SafariDriver {
     await driver.manage().deleteAllCookies();
   }
 
-  // ---- Storage ----
-
-  async getStorage(
-    type: string,
-    key?: string,
-  ): Promise<string | Record<string, string> | null> {
-    const driver = await this.ensureDriver();
-    if (key) {
-      return driver.executeScript<string | null>(
-        `return ${type}.getItem(${JSON.stringify(key)});`,
-      );
-    }
-    return driver.executeScript<Record<string, string>>(
-      `const entries = {}; for (let i = 0; i < ${type}.length; i++) { const k = ${type}.key(i); entries[k] = ${type}.getItem(k); } return entries;`,
-    );
-  }
-
-  async setStorage(type: string, key: string, value: string): Promise<void> {
-    const driver = await this.ensureDriver();
-    await driver.executeScript(
-      `${type}.setItem(${JSON.stringify(key)}, ${JSON.stringify(value)});`,
-    );
-  }
-
-  async deleteStorage(type: string, key: string): Promise<void> {
-    const driver = await this.ensureDriver();
-    await driver.executeScript(`${type}.removeItem(${JSON.stringify(key)});`);
-  }
-
-  async clearStorage(type: string): Promise<void> {
-    const driver = await this.ensureDriver();
-    await driver.executeScript(`${type}.clear();`);
-  }
-
   // ---- Cleanup ----
 
   async close(): Promise<void> {
-    if (this.driver) {
-      try {
-        await this.driver.quit();
-      } catch {
-        // Ignore close errors
-      }
-      this.driver = null;
-      this.initialized = false;
-      this.injectedOnPages.clear();
-    }
+    const {driver} = this;
+    this.driver = null;
+    // quit() also stops the safaridriver process Selenium started.
+    await driver?.quit().catch(() => undefined);
   }
+}
+
+/** Explains the usual reasons Safari refuses a WebDriver session. */
+export function sessionHelp(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/timed out while connecting|not launched for automation/i.test(message)) {
+    return (
+      'Safari refused the automation session. This happens when Safari was already open: quit Safari completely and try again. ' +
+      'On Safari 27 or later, the native engine works with Safari open (remove --engine webdriver).'
+    );
+  }
+  if (/allow remote automation|remote automation/i.test(message)) {
+    return 'Remote automation is off. Turn it on in Safari > Settings > Developer, or run "safaridriver --enable".';
+  }
+  return `Could not start Safari: ${message}`;
 }
