@@ -99,6 +99,15 @@ const FRAME = (name: string) => `<!doctype html><title>Frame</title>
 <x-in></x-in><a href="/frame-slow">Next${name}</a>
 <script>document.querySelector('x-in').attachShadow({mode: 'open'}).innerHTML = '<input aria-label="Deep${name}">';</script></body>`;
 
+/** Controls that take clicks but cannot be seen, and some that do neither. */
+const INVISIBLE = `<!doctype html><title>Invisible</title><meta name="viewport" content="width=device-width">
+<style>.faded{opacity:0}</style>
+<ul><li>Cinnamon bun <button class="faded" onclick="document.title='removed'">Remove</button></li></ul>
+<div class="faded"><p>Faded text</p><a href="/second">Faded <b>link</b></a></div>
+<div class="faded" style="pointer-events:none"><button>Closed menu</button></div>
+<button style="visibility:hidden">Hidden</button>
+<label><input type="checkbox" class="faded"> Agree</label>`;
+
 describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
   let http: Server;
   let otherHttp: Server;
@@ -152,6 +161,9 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
       } else if (req.url === '/nested') {
         res.setHeader('content-type', 'text/html');
         res.end(NESTED(otherBase));
+      } else if (req.url === '/invisible') {
+        res.setHeader('content-type', 'text/html');
+        res.end(INVISIBLE);
       } else if (req.url?.startsWith('/frame')) {
         res.setHeader('content-type', 'text/html');
         const slow = req.url === '/frame-slow';
@@ -228,6 +240,19 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
     const verbose = await call('take_snapshot', {verbose: true});
     assert.ok(verbose.length > first.length);
     assert.match(verbose, /<h1>/);
+  });
+
+  it('marks controls that take clicks but cannot be seen', async () => {
+    await call('navigate_page', {url: `${base}/invisible`});
+    const page = await call('take_snapshot');
+    assert.match(page, /button "Remove" \(invisible\)/);
+    assert.match(page, /link "Faded link" \(invisible\)/);
+    // Styled labels stand in for these, so nothing is wrong with them.
+    assert.match(page, /checkbox "Agree"$/m);
+    assert.ok(!/Faded text|Closed menu|Hidden/.test(page), page);
+    await call('click', {uid: await uid('Remove')});
+    assert.match(await js('() => document.title'), /removed/);
+    await open();
   });
 
   it('captures console output', async () => {

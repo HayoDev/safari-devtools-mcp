@@ -11,6 +11,7 @@ function __safariDevToolsTakeSnapshot(verbose) {
   // Uids persist on elements, so they stay valid between snapshots.
   var seen = new Set();
   var INTERACTIVE = 'a,button,input,select,textarea,summary,img,video,audio,iframe,[role],[tabindex],[onclick],[contenteditable]';
+  var CONTROL = 'a[href],button,input,select,textarea,summary,[onclick],[contenteditable],[tabindex="0"],[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="switch"]';
   var focused = __focused();
   var INLINE = ['slot','b','i','em','strong','span','code','small','br','sub','sup','mark','u','s','time','abbr','kbd','q','cite','wbr','font','del','ins'];
 
@@ -242,17 +243,29 @@ function __safariDevToolsTakeSnapshot(verbose) {
     return undefined;
   }
 
+  function isField(el) {
+    return el.tagName === 'INPUT' || el.tagName === 'SELECT';
+  }
+
+  // Custom controls often hide the real input behind a styled label.
+  function isFaded(el) {
+    var style = styleOf(el);
+    return !isField(el) && style.display !== 'contents' && parseFloat(style.opacity) === 0;
+  }
+
   function isVisible(el) {
+    return !isFaded(el) && isRendered(el);
+  }
+
+  // Takes up space, though it may be fully transparent.
+  function isRendered(el) {
     var style = styleOf(el);
     if (style.display === 'none') return false;
     if (style.display === 'contents') return true;
-    // Custom controls often hide the real input behind a styled label.
-    var isField = el.tagName === 'INPUT' || el.tagName === 'SELECT';
-    if (!isField && parseFloat(style.opacity) === 0) return false;
     if (shownElements(el).length > 0) return true;
     if (style.visibility === 'hidden') return false;
     var rect = el.getBoundingClientRect();
-    return isField || rect.width > 0 || rect.height > 0;
+    return isField(el) || rect.width > 0 || rect.height > 0;
   }
 
   function shouldSkip(el) {
@@ -264,21 +277,31 @@ function __safariDevToolsTakeSnapshot(verbose) {
     return false;
   }
 
+  function takesClicks(el) {
+    return el.matches(CONTROL) && styleOf(el).pointerEvents !== 'none';
+  }
+
   // Returns the nodes for an element: itself, or its children when the
-  // element carries no information of its own.
-  function walk(el) {
-    if (!el || !el.tagName || shouldSkip(el) || !isVisible(el)) return [];
+  // element carries no information of its own. Of what is fully transparent,
+  // only controls that still take clicks are listed.
+  function walk(el, faded) {
+    if (!el || !el.tagName || shouldSkip(el) || !isRendered(el)) return [];
+    faded = faded || isFaded(el);
+    if (faded && !takesClicks(el)) {
+      return [].concat.apply([], shownElements(el).map(function(child) { return walk(child, true); }));
+    }
 
     var role = getRole(el);
     var name = getName(el);
     var value = getValue(el);
     var states = getStates(el);
+    if (faded) states.push('invisible');
     var textBlock = !verbose && !!name && isTextBlock(el);
 
     var children = [];
     if (!textBlock && (verbose || el.tagName !== 'SELECT')) {
       shownElements(el).forEach(function(child) {
-        children = children.concat(walk(child));
+        children = children.concat(walk(child, faded));
       });
     }
 
@@ -320,7 +343,7 @@ function __safariDevToolsTakeSnapshot(verbose) {
     uid: getUid(root),
     role: 'document',
     name: document.title || '',
-    children: verbose ? walk(root) : [].concat.apply([], Array.from(root.children).map(walk))
+    children: verbose ? walk(root, false) : [].concat.apply([], Array.from(root.children).map(function(el) { return walk(el, false); }))
   };
 }
 `;
