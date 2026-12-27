@@ -26,7 +26,7 @@ const mobile = !!caps;
 
 const PAGE = `<!doctype html><html><head><title>Fixture</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>body{margin:0;font:16px sans-serif} .contents{display:contents} #box{width:120px;height:60px;background:red}</style>
+<style>::-webkit-scrollbar{width:17px} body{margin:0;font:16px sans-serif} .contents{display:contents} #box{width:120px;height:60px;background:red}</style>
 <script>
 console.log('early log', {a: 1}, [1, 2]);
 console.error('early error');
@@ -331,12 +331,16 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
       const png = await readFile(filePath);
       return [png.readUInt32BE(16), png.readUInt32BE(20)];
     };
-    const [width, height] = await size({});
+    const [, height] = await size({});
     const box = await size({uid: await uid('Red box')});
     assert.ok(Math.abs(box[0] / box[1] - 2) < 0.05, `box is ${box.join('x')}`);
     if (native) {
       const full = await size({fullPage: true});
-      assert.strictEqual(full[0], width);
+      // Scrollbars take up window width, but are not part of the page.
+      const page = await js(
+        '() => document.documentElement.clientWidth * devicePixelRatio',
+      );
+      assert.match(page, new RegExp(`\\n${full[0]}\\n`));
       assert.ok(full[1] > height * 2);
     } else {
       assert.match(
@@ -347,11 +351,18 @@ describe(`Safari (${engine ?? 'skipped'})`, {skip: !engine}, () => {
   });
 
   it('resizes the page itself', {skip: mobile}, async () => {
+    // Small enough for the 1024x768 screens of CI machines.
     assert.match(
-      await call('resize_page', {width: 900, height: 600}),
-      /Resized page to 900x600\.$/,
+      await call('resize_page', {width: 800, height: 400}),
+      /Resized page to 800x400\.$/,
     );
-    assert.match(await js('() => [innerWidth, innerHeight]'), /\[900,600\]/);
+    assert.match(await js('() => [innerWidth, innerHeight]'), /\[800,400\]/);
+    if (native) {
+      assert.match(
+        await call('resize_page', {width: 800, height: 9000}),
+        /Safari could not give it the requested 800x9000/,
+      );
+    }
   });
 
   it('manages cookies and storage', async () => {
