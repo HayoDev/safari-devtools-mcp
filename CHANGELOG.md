@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.9.0...safari-devtools-mcp-v1.10.0) (2026-12-27)
+
+
+### 🎉 Features
+
+* drive real Safari on iPhone, iPad and iOS simulators ([#48](https://github.com/HayoDev/safari-devtools-mcp/issues/48)) ([e2c37f4](https://github.com/HayoDev/safari-devtools-mcp/commit/e2c37f4d212a997f04e11b2b53bf1671973932fd))
+
 ## [1.9.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.8.1...safari-devtools-mcp-v1.9.0) (2026-12-27)
 
 
