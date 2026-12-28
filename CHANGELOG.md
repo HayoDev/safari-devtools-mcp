@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.1](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.12.0...safari-devtools-mcp-v1.12.1) (2026-12-28)
+
+
+### 🛠️ Fixes
+
+* update zod to clear a security warning on install ([#60](https://github.com/HayoDev/safari-devtools-mcp/issues/60)) ([9ce6d06](https://github.com/HayoDev/safari-devtools-mcp/commit/9ce6d06f169df1c8829f95fac75bd7643f0aff3f))
+
 ## [1.12.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.11.0...safari-devtools-mcp-v1.12.0) (2026-12-28)
 
 
