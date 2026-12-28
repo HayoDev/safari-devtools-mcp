@@ -25,7 +25,8 @@ jobs:
   publish:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
-    runs-on: macos-latest
+    # GitHub often has no macOS runner free, and nothing here needs Safari.
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
@@ -37,7 +38,8 @@ jobs:
           node-version-file: .nvmrc
           registry-url: https://registry.npmjs.org
 
-      - run: npm ci
+      # The package is for macOS only, which npm would refuse to install here.
+      - run: npm ci --force
 
       - run: npm run build
 

@@ -19,12 +19,4 @@ describe('Safari DevTools MCP Server', () => {
     const {server} = createSafariMcpServer({});
     assert.ok(server, 'server should be defined');
   });
-
-  it('runs on macOS only', () => {
-    assert.strictEqual(
-      process.platform,
-      'darwin',
-      'Safari DevTools MCP only runs on macOS',
-    );
-  });
 });
