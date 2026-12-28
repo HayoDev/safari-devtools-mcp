@@ -41,8 +41,6 @@ First [turn on remote automation in Safari](#safari-setup). For other clients, s
 
 On Safari 27 and later this project runs on top of Apple's server and adds what it does not have.
 
-In our [benchmark](./benchmark/README.md), a small model (Claude Haiku) found 27 of 30 iPhone bugs with this server, 17 with chrome-devtools-mcp and 15 with Apple's. A larger model (Claude Sonnet) found nearly all of them with any of the three.
-
 > **Note:** This server exposes browser content (page data, console logs, network traffic) to MCP clients. Avoid browsing sensitive websites or entering credentials while a session is active.
 
 [Changelog](./CHANGELOG.md) | [Contributing](./CONTRIBUTING.md)
