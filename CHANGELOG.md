@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.14.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.13.0...safari-devtools-mcp-v1.14.0) (2026-12-28)
+
+
+### 🎉 Features
+
+* send screenshots at page size to save tokens ([#66](https://github.com/HayoDev/safari-devtools-mcp/issues/66)) ([afd7be8](https://github.com/HayoDev/safari-devtools-mcp/commit/afd7be8aebb4c43798ce969ed19b5e9bca3a330c))
+* show which iPhones and iPads need a USB cable ([#67](https://github.com/HayoDev/safari-devtools-mcp/issues/67)) ([b012584](https://github.com/HayoDev/safari-devtools-mcp/commit/b012584befb88e44b79574919a96cf2b00eb5e63))
+
 ## [1.13.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.12.1...safari-devtools-mcp-v1.13.0) (2026-12-28)
 
 
