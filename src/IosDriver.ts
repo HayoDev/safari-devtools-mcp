@@ -13,6 +13,8 @@ import {DialogOpenError, normalizeUrl, sleep} from './BrowserDriver.js';
 import {turnDevice, type Device, type Orientation} from './devices.js';
 import {parseKey} from './keys.js';
 import {SafariDriver} from './SafariDriver.js';
+import {mergeConsole, SimulatorConsole} from './simulatorConsole.js';
+import type {ConsoleLogEntry} from './types.js';
 
 const MAX_TAPS = 3;
 
@@ -45,6 +47,8 @@ export class IosDriver extends SafariDriver {
   private lastTouch = 0;
   /** How the device was held before the first turn. */
   private heldBefore: Orientation | null = null;
+  private readonly systemLog: SimulatorConsole | null;
+  private clearedAt = 0;
   /** The safaridriver process used for a physical device. */
   private service: ReturnType<ServiceBuilder['build']> | null = null;
 
@@ -56,6 +60,10 @@ export class IosDriver extends SafariDriver {
         ? {'safari:deviceUDID': device.udid}
         : {'safari:deviceName': device.name}),
     });
+    this.systemLog =
+      device.kind === 'simulator' && device.udid
+        ? new SimulatorConsole(device.udid)
+        : null;
   }
 
   protected override async buildSession(): Promise<WebDriver> {
@@ -92,7 +100,7 @@ export class IosDriver extends SafariDriver {
     if (heldBefore && this.device.udid) {
       await turnDevice(this.device.udid, heldBefore).catch(() => undefined);
     }
-    await super.quit();
+    await Promise.all([super.quit(), this.systemLog?.stop()]);
     await this.stopService();
   }
 
@@ -103,6 +111,7 @@ export class IosDriver extends SafariDriver {
   }
 
   private async connectToSimulator(): Promise<WebDriver> {
+    await this.systemLog?.start();
     try {
       return await super.buildSession();
     } catch (error) {
@@ -184,6 +193,34 @@ export class IosDriver extends SafariDriver {
       });`,
     );
     return mark;
+  }
+
+  // ---- Console ----
+
+  override async getConsoleLogs(): Promise<ConsoleLogEntry[]> {
+    const captured = await super.getConsoleLogs();
+    if (!this.systemLog) return captured;
+    const page = await this.execute<{
+      origin: string;
+      start: number;
+      since: number;
+    }>(
+      `var load = performance.getEntriesByType('navigation')[0];
+      return {
+        origin: location.origin,
+        start: performance.timeOrigin + (load ? load.responseStart : 0) - 2,
+        since: window.__safariDevToolsConsoleSince
+      };`,
+    );
+    return mergeConsole(captured, this.systemLog.messages, {
+      ...page,
+      clearedAt: this.clearedAt,
+    });
+  }
+
+  override async clearConsoleLogs(): Promise<void> {
+    await super.clearConsoleLogs();
+    this.clearedAt = Date.now();
   }
 
   // ---- Orientation ----

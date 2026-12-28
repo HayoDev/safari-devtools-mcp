@@ -233,7 +233,8 @@ The agent uses `select_device` to list devices and switch between them. Mac Safa
 What is different on iOS:
 
 - There is no hover, right-click, resizing or full-page screenshot.
-- Console messages and requests from before the page finished loading are not recorded.
+- On simulators, errors and other console messages from page load are recorded, and so are blocked requests. On physical devices, messages from before the page finished loading are not.
+- The details of requests from before the page finished loading are not recorded.
 - On a scrolled page, some iOS versions put real taps in the wrong place. The server detects this and sends the tap by script instead, and says so. Popups do not open that way.
 - Drags are sent by script.
 - Safari does not open the keyboard while it is automated, so you do not see it cover the page or an iPhone zoom in on a small text field. The server says when a field is small enough for that.

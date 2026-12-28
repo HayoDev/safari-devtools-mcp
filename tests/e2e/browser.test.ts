@@ -24,6 +24,8 @@ const engine = process.env.SAFARI_E2E;
 const device = process.env.SAFARI_E2E_DEVICE;
 const mobile = !!device;
 const host = process.env.SAFARI_E2E_HOST ?? '127.0.0.1';
+/** Physical devices need an address, so without one this is a simulator. */
+const simulator = mobile && !process.env.SAFARI_E2E_HOST;
 const native = engine === 'native' && !mobile;
 
 const PAGE = `<!doctype html><html><head><title>Fixture</title>
@@ -192,6 +194,12 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
               ? ''
               : '<meta name="viewport" content="width=device-width">',
           ),
+        );
+      } else if (req.url === '/crash') {
+        res.setHeader('content-type', 'text/html');
+        res.end(
+          `<!doctype html><title>Crash</title><script>console.log('starting');
+startApp();</script><script>fetch('${otherBase}/').catch(() => {});</script><a href="/crash">Again</a>`,
         );
       } else if (req.url?.startsWith('/edges')) {
         res.setHeader('content-type', 'text/html');
@@ -372,6 +380,18 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
     assert.match(await out(), /double/);
     assert.match(await fails('click', {uid: 'e99999'}), /Take a new snapshot/);
   });
+
+  it(
+    'reports errors of the page a click leads to',
+    {skip: !native && !simulator},
+    async () => {
+      await call('navigate_page', {url: `${base}/crash`});
+      await js('() => { for (let n = 0; n < 9; n++) console.error("more"); }');
+      const clicked = await call('click', {uid: await uid('Again')});
+      assert.match(clicked, /^[1-4] new console error/m);
+      await open();
+    },
+  );
 
   it('refuses covered elements', {skip: !native && !mobile}, async () => {
     const started = Date.now();
@@ -925,6 +945,32 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
       for (const tool of ['resize_page', 'set_device_emulation']) {
         assert.match(await fails(tool, {width: 400, height: 700}), /is fixed/);
       }
+    });
+
+    it('sees errors from page load', {skip: !simulator}, async () => {
+      const count = (text: string, part: RegExp) =>
+        text.match(new RegExp(part, 'g'))?.length ?? 0;
+      const opened = await call('navigate_page', {url: `${base}/crash`});
+      assert.match(opened, /console error/);
+      const logs = await call('list_console_messages');
+      assert.strictEqual(count(logs, /\[LOG\] starting/), 1, logs);
+      assert.strictEqual(count(logs, /find variable: startApp/), 1, logs);
+      assert.match(logs, /startApp\n +at http.*\/crash:2:9/);
+      assert.match(logs, /not allowed by Access-Control-Allow-Origin/);
+      const id = Number(/msgid=(\d+) \S+ \[ERROR\] Ref/.exec(logs)?.[1]);
+      assert.match(await call('get_console_message', {msgid: id}), /startApp/);
+
+      await js('() => { console.error("late error"); }');
+      const later = await call('list_console_messages');
+      assert.strictEqual(count(later, /late error/), 1, later);
+
+      // Also on pages that a tap leads to, without the messages before it.
+      await call('click', {uid: await uid('Again')});
+      const fresh = await call('list_console_messages');
+      assert.strictEqual(count(fresh, /find variable: startApp/), 1, fresh);
+      assert.ok(!/late error/.test(fresh), fresh);
+      await call('clear_console');
+      assert.match(await call('list_console_messages'), /No console messages/);
     });
 
     it('turns to landscape and back', async () => {

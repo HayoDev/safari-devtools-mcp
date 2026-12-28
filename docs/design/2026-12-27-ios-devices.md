@@ -119,6 +119,27 @@ text fields.
   `maximum-scale` and `user-scalable=no`, and nothing below 10%. iPads do not
   zoom.
 
+## Added later: console messages from page load
+
+Our capture script runs after a page has loaded, so a page that crashed at the
+start looked blank without a reason.
+
+- **Simulators: read the system log.** With the setting
+  `WebKitDebugLogsPageMessagesToSystemConsoleEnabled`, Safari writes page
+  messages to the log of the simulator, with file and line. It also writes
+  blocked requests, such as CORS errors, which scripts in a page never see. The
+  setting is removed when the session ends. The log cuts messages off at 255
+  bytes and shows objects as `[object Object]`, so it only fills the gaps in our
+  own capture.
+- **Not WebDriver BiDi, for safety.** safaridriver has it for iOS behind
+  `safari:experimentalWebSocketUrl`, and `log.entryAdded` works. But it listens
+  on all network interfaces, on a port between 8080 and 8100, and accepts
+  connections without the session id and from any web page. Anyone on the network
+  could follow along. Look again when Apple has finished it.
+- **Physical devices** have no such log on the Mac, so nothing changed there.
+  safaridriver's `safari:diagnose` file does have the messages, but also
+  everything typed, so it would need care.
+
 ## Verification
 
 - Unit tests for parsing device lists, matching names, and switching.
