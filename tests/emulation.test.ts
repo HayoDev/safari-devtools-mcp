@@ -18,7 +18,7 @@ describe('Emulation tools', () => {
 
   it('set_color_scheme accepts light, dark, and reset', () => {
     const tool = tools.find(t => t.name === 'set_color_scheme')!;
-    const schema = tool.schema.colorScheme as z.ZodEnum<[string, ...string[]]>;
+    const schema = tool.schema.colorScheme as z.ZodEnum<Record<string, string>>;
     // Zod enum — verify the options are present via the public API
     const options = [...schema.options];
     assert.deepStrictEqual(options.sort(), ['dark', 'light', 'reset']);
@@ -57,7 +57,7 @@ describe('Device emulation tools', () => {
     const deviceSchema = tool.schema.device;
     // Unwrap the optional to get the inner ZodEnum
     const innerEnum = (
-      deviceSchema as z.ZodOptional<z.ZodEnum<[string, ...string[]]>>
+      deviceSchema as z.ZodOptional<z.ZodEnum<Record<string, string>>>
     ).unwrap();
     const options = [...innerEnum.options];
     assert.ok(options.includes('iPhone SE'), 'should include iPhone SE');

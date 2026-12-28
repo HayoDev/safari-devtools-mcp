@@ -21,7 +21,7 @@ const previewSchema = z.object({
 
 const argSchema = z.object({
   type: z.string().optional(),
-  value: z.unknown(),
+  value: z.unknown().optional(),
   description: z.string().optional(),
   preview: previewSchema.optional(),
 });
@@ -67,8 +67,8 @@ export type NativeRequest = z.infer<typeof requestSchema>;
 
 export const requestDetailSchema = z.object({
   request: requestSchema.extend({
-    request_headers: z.record(z.string()).optional(),
-    response_headers: z.record(z.string()).optional(),
+    request_headers: z.record(z.string(), z.string()).optional(),
+    response_headers: z.record(z.string(), z.string()).optional(),
     request_body: z.string().optional(),
     response_body: z.string().optional(),
     response_body_size_bytes: z.number().optional(),
