@@ -12,6 +12,7 @@ import {basename, extname} from 'node:path';
 import {DOM_SCRIPT} from './injected/dom.js';
 import {INPUT_SCRIPT} from './injected/input.js';
 import {SNAPSHOT_SCRIPT} from './injected/snapshot.js';
+import type {Orientation} from './devices.js';
 import type {
   ConsoleLogEntry,
   CookieEntry,
@@ -204,6 +205,13 @@ export abstract class BrowserDriver {
   /** Evaluate an expression and return its value. */
   async runScript<T = unknown>(expression: string): Promise<T> {
     return this.execute<T>(`return ${expression}`);
+  }
+
+  /** Turns the device and describes the result. */
+  async turn(_orientation: Orientation): Promise<string> {
+    throw new Error(
+      'A Mac cannot be turned. Select an iPhone or iPad first, or use resize_page.',
+    );
   }
 
   /** Runs a script that uses the page-side input helpers. */

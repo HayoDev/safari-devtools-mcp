@@ -144,6 +144,21 @@ function describeDevice(device: Device, all: Device[]): string {
   return `${device.name} (${details.join(', ')})`;
 }
 
+export type Orientation = 'portrait' | 'landscape';
+
+/** Turns a simulator or device as if someone turned it by hand. */
+export async function turnDevice(
+  udid: string,
+  orientation: Orientation,
+): Promise<void> {
+  const to = orientation === 'landscape' ? 'landscapeLeft' : 'portrait';
+  await run(
+    'xcrun',
+    ['devicectl', 'device', 'orientation', 'set', '--device', udid, to],
+    {timeout: 10000},
+  );
+}
+
 class NoDeviceError extends Error {}
 
 /** Finds a device by udid, name or part of its name. */

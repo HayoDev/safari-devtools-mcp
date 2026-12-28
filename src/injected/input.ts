@@ -288,6 +288,23 @@ function __focusKind() {
   return __isTextField(el) ? 'text' : 'other';
 }
 
+// Safari opens no keyboard while it is automated, so it does not zoom in either.
+// Says once per page when it would. The limits are those of WebKit's
+// _zoomToFocusRect. iPads do not zoom.
+function __zoomNote(el) {
+  if (!__isTextField(el) || window.__safariDevToolsZoomNoted) return '';
+  if (Math.min(screen.width, screen.height) >= 600) return '';
+  var metas = document.querySelectorAll('meta[name="viewport"]');
+  var viewport = metas.length ? metas[metas.length - 1].content : '';
+  if (/user-scalable\\s*=\\s*(no|0)/i.test(viewport)) return '';
+  var max = /maximum-scale\\s*=\\s*([\\d.]+)/i.exec(viewport);
+  var size = parseFloat(__view(el).getComputedStyle(el).fontSize);
+  var scale = Math.min(16 / size, max ? Number(max[1]) : 5);
+  if (size >= 16 || scale / visualViewport.scale < 1.1) return '';
+  window.__safariDevToolsZoomNoted = true;
+  return 'The text of this field is ' + Math.round(size * 10) / 10 + 'px, so an iPhone zooms in when someone taps it. That does not show here. 16px prevents it.';
+}
+
 // The events of a tap, in the order Safari sends them.
 function __scriptTap(x, y, twice) {
   __unshield();

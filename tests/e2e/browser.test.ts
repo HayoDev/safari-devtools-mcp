@@ -74,6 +74,15 @@ const TAPS = (
 <script>xf.attachShadow({mode: 'open'}).innerHTML = '<iframe style="width:300px;height:100px;border:0" srcdoc="<button style=width:300px;height:90px onclick=top.wrapped=(top.wrapped||0)+1>In</button>"></iframe>';
 t.addEventListener('touchstart', e => { e.preventDefault(); window.k=(window.k||0)+1 }, {passive: false});</script>`;
 
+/** Reaches under the notch, and has small and normal text fields. */
+const EDGES = (
+  viewport: string,
+) => `<!doctype html><title>Edges</title><meta name="viewport" content="width=device-width,viewport-fit=cover${viewport}">
+<body style="margin:0"><button style="margin:20px 80px;width:200px;height:50px" onclick="window.top1=(window.top1||0)+1">Top</button>
+<input aria-label="Big" style="font-size:16px"><input aria-label="Nearly" style="font-size:15px">
+<input aria-label="Small" style="font-size:13px"><input aria-label="Tiny" style="font-size:12px">
+<div style="height:1500px"></div><button style="margin:0 80px;width:200px;height:50px" onclick="window.low=(window.low||0)+1">Low</button></body>`;
+
 /** A component, iframes that can be read, and one from another origin. */
 const NESTED = (
   other: string,
@@ -184,6 +193,9 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
               : '<meta name="viewport" content="width=device-width">',
           ),
         );
+      } else if (req.url?.startsWith('/edges')) {
+        res.setHeader('content-type', 'text/html');
+        res.end(EDGES(req.url.split('?')[1] ?? ''));
       } else if (req.url === '/favicon.ico') {
         res.statusCode = 204;
         res.end();
@@ -482,6 +494,13 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
         mobile ? /not available on iOS/ : /Safari 27/,
       );
     }
+  });
+
+  it('cannot be turned on the Mac', {skip: mobile}, async () => {
+    assert.match(
+      await fails('select_device', {orientation: 'landscape'}),
+      /resize_page/,
+    );
   });
 
   it('resizes the page itself', {skip: mobile}, async () => {
@@ -907,6 +926,53 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
         assert.match(await fails(tool, {width: 400, height: 700}), /is fixed/);
       }
     });
+
+    it('turns to landscape and back', async () => {
+      await call('navigate_page', {url: `${base}/edges`});
+      const size = () => js('() => innerWidth > innerHeight');
+      assert.match(await size(), /false/);
+      const turned = await call('select_device', {orientation: 'landscape'});
+      const [, width, height] = /Landscape, (\d+)x(\d+)/.exec(turned) ?? [];
+      assert.ok(Number(width) > Number(height), turned);
+      assert.match(await size(), /true/);
+      await call('click', {uid: await uid('Top')});
+      await call('click', {uid: await uid('Low')});
+      await call('click', {uid: await uid('Top')});
+      assert.match(await js('() => [window.top1, window.low].join()'), /"2,1"/);
+      await call('take_screenshot');
+      assert.match(
+        await call('select_device', {orientation: 'landscape'}),
+        /Landscape/,
+      );
+      assert.match(
+        await call('select_device', {orientation: 'portrait'}),
+        /Portrait, \d+x\d+/,
+      );
+      assert.match(await size(), /false/);
+    });
+
+    it(
+      'warns once about fields that make an iPhone zoom in',
+      {skip: /ipad/i.test(device ?? '')},
+      async () => {
+        const fill = async (label: string) =>
+          call('fill', {uid: await uid(label), value: 'x'});
+        await call('navigate_page', {url: `${base}/edges`});
+        assert.ok(!/zoom/.test(await fill('Big')));
+        assert.ok(!/zoom/.test(await fill('Nearly')));
+        assert.match(await fill('Small'), /13px[\s\S]*zooms/);
+        assert.ok(!/zoom/.test(await fill('Tiny')));
+
+        await call('navigate_page', {url: `${base}/edges?`});
+        assert.match(
+          await call('click', {uid: await uid('Tiny')}),
+          /12px[\s\S]*zooms/,
+        );
+
+        await call('navigate_page', {url: `${base}/edges?,maximum-scale=1`});
+        assert.ok(!/zoom/.test(await fill('Tiny')));
+      },
+    );
 
     it('switches to the Mac and back', async () => {
       await call('navigate_page', {url: `${base}/taps`});

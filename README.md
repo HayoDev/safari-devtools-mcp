@@ -225,7 +225,7 @@ Ask your agent to check the page on an iPhone, or name a device:
 
 > Open localhost:3000 on the iPhone 17 simulator and check that the menu opens.
 
-The agent uses `select_device` to list devices and switch between them. Mac Safari keeps its tabs in the meantime.
+The agent uses `select_device` to list devices and switch between them. Mac Safari keeps its tabs in the meantime. It can also turn the device to landscape, where the notch covers the sides of the page.
 
 - **Simulators** need [Xcode](https://developer.apple.com/xcode/) with an iOS simulator installed. They are started when needed.
 - **Physical devices** must be paired with this Mac, connected with a USB cable and unlocked. Wi-Fi is not enough. On the device, open Settings > Apps > Safari > Advanced and turn on **Web Inspector** and **Remote Automation**. `localhost` is the device itself there, so use your Mac's network address.
@@ -236,6 +236,7 @@ What is different on iOS:
 - Console messages and requests from before the page finished loading are not recorded.
 - On a scrolled page, some iOS versions put real taps in the wrong place. The server detects this and sends the tap by script instead, and says so. Popups do not open that way.
 - Drags are sent by script.
+- Safari does not open the keyboard while it is automated, so you do not see it cover the page or an iPhone zoom in on a small text field. The server says when a field is small enough for that.
 
 ## Prompts (skills)
 
@@ -330,9 +331,9 @@ Input tools accept `includeSnapshot: true` to return the updated page in the sam
 
 ### Devices
 
-| Tool            | Description                                                           |
-| --------------- | --------------------------------------------------------------------- |
-| `select_device` | List iPhones, iPads and simulators, or switch to one or back to `mac` |
+| Tool            | Description                                                                                  |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| `select_device` | List iPhones, iPads and simulators, switch to one or back to `mac`, or turn one to landscape |
 
 ### Emulation
 

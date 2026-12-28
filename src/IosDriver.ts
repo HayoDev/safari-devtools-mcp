@@ -10,11 +10,14 @@ import {error as webdriverError, type WebDriver} from 'selenium-webdriver';
 import {Command} from 'selenium-webdriver/lib/command.js';
 import {ServiceBuilder} from 'selenium-webdriver/safari.js';
 import {DialogOpenError, normalizeUrl, sleep} from './BrowserDriver.js';
-import type {Device} from './devices.js';
+import {turnDevice, type Device, type Orientation} from './devices.js';
 import {parseKey} from './keys.js';
 import {SafariDriver} from './SafariDriver.js';
 
 const MAX_TAPS = 3;
+
+/** How long Safari may take to follow the device when it is turned. */
+const TURN_LIMIT_MS = 4000;
 
 /** How long to keep looking for a physical device. */
 const CONNECT_LIMIT_MS = 12_000;
@@ -40,6 +43,8 @@ export class IosDriver extends SafariDriver {
   /** Whether touches land where they should on a scrolled page. */
   private aimsWhenScrolled: boolean | null = null;
   private lastTouch = 0;
+  /** How the device was held before the first turn. */
+  private heldBefore: Orientation | null = null;
   /** The safaridriver process used for a physical device. */
   private service: ReturnType<ServiceBuilder['build']> | null = null;
 
@@ -82,6 +87,11 @@ export class IosDriver extends SafariDriver {
   }
 
   protected override async quit(): Promise<void> {
+    const {heldBefore} = this;
+    this.heldBefore = null;
+    if (heldBefore && this.device.udid) {
+      await turnDevice(this.device.udid, heldBefore).catch(() => undefined);
+    }
     await super.quit();
     await this.stopService();
   }
@@ -176,6 +186,55 @@ export class IosDriver extends SafariDriver {
     return mark;
   }
 
+  // ---- Orientation ----
+
+  override async turn(orientation: Orientation): Promise<string> {
+    let view = await this.view();
+    if (view.orientation !== orientation) {
+      this.heldBefore ??= view.orientation;
+      const problem = await this.turnTo(orientation);
+      const end = Date.now() + TURN_LIMIT_MS;
+      let before = '';
+      // The size changes in steps, so wait until it stays the same.
+      while (view.orientation !== orientation || view.size !== before) {
+        if (problem || Date.now() > end) {
+          throw new Error(
+            `Safari did not turn to ${orientation}. ${problem ?? 'The device may be locked to one orientation.'}`,
+          );
+        }
+        before = view.size;
+        await sleep(100);
+        view = await this.view();
+      }
+      this.aimsWhenScrolled = null;
+    }
+    const name = orientation === 'landscape' ? 'Landscape' : 'Portrait';
+    return `${name}, ${view.size}.`;
+  }
+
+  /** Returns what went wrong, if anything. */
+  private async turnTo(orientation: Orientation): Promise<string | null> {
+    const {udid} = this.device;
+    try {
+      if (!udid) throw new Error('Xcode is missing');
+      await turnDevice(udid, orientation);
+      return null;
+    } catch {
+      return this.device.kind === 'simulator'
+        ? 'This needs a newer version of Xcode.'
+        : 'Turn the device by hand, then carry on.';
+    }
+  }
+
+  private async view(): Promise<{orientation: Orientation; size: string}> {
+    return this.execute(
+      `return {
+        orientation: matchMedia('(orientation: landscape)').matches ? 'landscape' : 'portrait',
+        size: innerWidth + 'x' + innerHeight
+      };`,
+    );
+  }
+
   // ---- Taps ----
 
   override async clickElement(uid: string, dblClick = false): Promise<void> {
@@ -258,9 +317,12 @@ export class IosDriver extends SafariDriver {
     } finally {
       // A late click may still belong to this tap. Fails when the page is gone
       // or shows a dialog, and then the watch ends by itself.
-      await this.execute(
-        'var tap = window.__safariDevToolsTap; if (tap) tap.until = Math.min(tap.until, performance.timeOrigin + performance.now() + 500);',
-      ).catch(() => undefined);
+      const note = await this.input<string>(
+        `var tap = window.__safariDevToolsTap;
+        if (tap) tap.until = Math.min(tap.until, performance.timeOrigin + performance.now() + 500);
+        return __zoomNote(__focused());`,
+      ).catch(() => '');
+      if (note) this.notes.push(note);
     }
   }
 
@@ -405,6 +467,11 @@ export class IosDriver extends SafariDriver {
 
   override async fillElement(uid: string, value: string): Promise<void> {
     await this.fillByScript(uid, value);
+    const note = await this.input<string>(
+      'return __zoomNote(__find(arguments[0]));',
+      uid,
+    ).catch(() => '');
+    if (note) this.notes.push(note);
   }
 
   override async typeText(text: string, submitKey?: string): Promise<void> {
