@@ -21,6 +21,9 @@ import type {
   SnapshotNode,
 } from './types.js';
 
+/** How long a page may take to give way after Safari says it navigated. */
+const LEAVE_LIMIT_MS = 2000;
+
 /** Largest file handed to the page through a script. */
 export const MAX_SCRIPT_UPLOAD = 20 * 1024 * 1024;
 
@@ -267,8 +270,67 @@ export abstract class BrowserDriver {
   // ---- Navigation ----
 
   async navigate(url: string): Promise<void> {
-    await this.loadUrl(normalizeUrl(url));
+    const target = normalizeUrl(url);
+    const mark = `l${Date.now()}${Math.random()}`;
+    const from = await this.execute<string>(
+      'window.__safariDevToolsLeaving = arguments[0]; return location.href;',
+      mark,
+    ).catch(() => '');
+    await this.loadUrl(target);
+    await this.checkLoaded(target, from, mark);
     await this.waitForQuietDom();
+  }
+
+  /** Safari does not say when a page could not load, so look at the result. */
+  private async checkLoaded(
+    target: string,
+    from: string,
+    mark: string,
+  ): Promise<void> {
+    const end = Date.now() + LEAVE_LIMIT_MS;
+    for (;;) {
+      const page = await this.execute<{
+        same: boolean;
+        back: boolean;
+        url: string;
+        title: string;
+      }>(
+        `var load = performance.getEntriesByType('navigation')[0];
+        var same = window.__safariDevToolsLeaving === arguments[0];
+        return {
+          same: same,
+          back: !same && !!load && load.type === 'back_forward',
+          url: location.href,
+          title: document.title
+        };`,
+        mark,
+      ).catch(() => null);
+      // A dialog is open, or the page is still changing.
+      if (!page) return;
+      const isErrorPage =
+        page.url.startsWith('safari-resource:') ||
+        (page.url.startsWith('data:') && !target.startsWith('data:'));
+      if (isErrorPage) {
+        throw new Error(
+          `Safari could not open ${target}: ${page.title}. Check the address and that the server is running.`,
+        );
+      }
+      // Going to another part of the same page does not load it again.
+      const [address, part] = target.split('#');
+      const moved = part !== undefined && page.url.split('#')[0] === address;
+      if (moved) return;
+      // When Safari refuses an address on iOS, it shows an empty page for a
+      // moment and then goes back.
+      const isBlank = page.url === 'about:blank' && target !== 'about:blank';
+      const isBack = page.back && page.url === from;
+      if (!page.same && !isBlank && !isBack) return;
+      if (isBack || Date.now() > end) {
+        throw new Error(
+          `Safari could not open ${target}. The server may not be running, or it sent no page, for example a download. The page is still ${page.url}.`,
+        );
+      }
+      await sleep(50);
+    }
   }
 
   async getCurrentUrl(): Promise<string> {
