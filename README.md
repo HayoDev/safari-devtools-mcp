@@ -374,7 +374,7 @@ BrowserDriver: snapshots, waits, storage, styles (page JavaScript)
 ## Known limitations
 
 - **macOS only**, and Safari needs a visible window. There is no headless mode.
-- **PNG only** for screenshots.
+- **PNG only** for screenshots. Pages are sent at their CSS size to save tokens. Elements, and files saved with `filePath`, keep every pixel.
 - **Iframes from another origin**, such as payment forms, cannot be read. The snapshot marks them as `not readable`. To test one, open its address with `navigate_page`.
 - **Closed shadow DOM** is not visible, and the snapshot cannot tell that it is there.
 

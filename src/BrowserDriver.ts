@@ -178,6 +178,20 @@ export abstract class BrowserDriver {
   abstract takeScreenshot(options?: {fullPage?: boolean}): Promise<string>;
   abstract takeElementScreenshot(uid: string): Promise<string>;
 
+  /**
+   * Screenshot pixels per CSS pixel. iOS zooms out of pages that are wider
+   * than the screen, which leaves fewer. Asks a media query, because emulation
+   * replaces window.devicePixelRatio.
+   */
+  async pixelRatio(): Promise<number> {
+    return this.execute<number>(
+      `var ratio = [3, 2].find(function (n) {
+        return matchMedia('(-webkit-min-device-pixel-ratio: ' + n + ')').matches;
+      }) || 1;
+      return ratio * Math.min(1, visualViewport.scale);`,
+    );
+  }
+
   abstract clickElement(uid: string, dblClick?: boolean): Promise<void>;
   abstract clickAtCoordinates(
     x: number,
