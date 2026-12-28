@@ -84,6 +84,32 @@ describe('device lists', () => {
   });
 });
 
+it('says which physical devices have no cable', async () => {
+  const device = (name: string, transportType?: string) => ({
+    hardwareProperties: {
+      udid: `${name}-id`,
+      deviceType: 'iPhone',
+      reality: 'physical',
+    },
+    deviceProperties: {name, osVersionNumber: '27.2.1'},
+    connectionProperties: {pairingState: 'paired', transportType},
+  });
+  const json = JSON.stringify({
+    result: {
+      devices: [
+        device('Plugged', 'wired'),
+        device('Nearby', 'localNetwork'),
+        device('Away'),
+      ],
+    },
+  });
+  const {devices} = setup({devices: parsePhysical(json)});
+  const list = await devices.describe();
+  assert.match(list, /Plugged \(physical, iOS 27\.2\.1\)/);
+  assert.match(list, /Nearby \(physical, iOS 27\.2\.1, needs a USB cable\)/);
+  assert.match(list, /Away \(physical, iOS 27\.2\.1, needs a USB cable\)/);
+});
+
 describe('matchDevice', () => {
   const all = [sim('iPhone 17'), sim('iPhone 17 Pro'), sim('iPad mini')];
 
