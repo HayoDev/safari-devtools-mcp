@@ -8,7 +8,8 @@ export const DOM_SCRIPT = `
 function __frameDoc(el) {
   if (el.tagName !== 'IFRAME' && el.tagName !== 'FRAME') return null;
   try {
-    var doc = el.contentDocument;
+    // For other sites this throws. contentDocument would log an error instead.
+    var doc = el.contentWindow && el.contentWindow.document;
     return doc && doc.defaultView ? doc : null;
   } catch (e) {
     return null;

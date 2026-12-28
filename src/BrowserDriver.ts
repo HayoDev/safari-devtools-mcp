@@ -144,6 +144,9 @@ export abstract class BrowserDriver {
   /** Things worth telling the agent about the current action. */
   protected notes: string[] = [];
 
+  /** Whether getConsoleLogs() starts over when the page changes. */
+  protected readonly consolePerPage: boolean = false;
+
   // ---- Engine primitives ----
 
   /** Run a function body in the page. `arguments` holds `args`. */
@@ -443,7 +446,14 @@ export abstract class BrowserDriver {
       );
     }
 
-    const newErrors = (await this.countConsoleErrors()) - errors;
+    const startedOver =
+      this.consolePerPage &&
+      (await this.execute<boolean>(
+        'return window.__safariDevToolsMark !== arguments[0];',
+        mark,
+      ));
+    const newErrors =
+      (await this.countConsoleErrors()) - (startedOver ? 0 : errors);
     if (newErrors > 0) {
       this.notes.push(
         `${newErrors} new console error${newErrors > 1 ? 's' : ''}. Use list_console_messages with types=["error"].`,

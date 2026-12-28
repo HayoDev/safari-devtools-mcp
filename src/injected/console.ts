@@ -11,6 +11,7 @@ export const CONSOLE_CAPTURE_SCRIPT = `
   if (window.__safariDevToolsConsoleInitialized) return;
   window.__safariDevToolsConsoleInitialized = true;
   window.__safariDevToolsConsoleLogs = [];
+  window.__safariDevToolsConsoleSince = Date.now();
   window.__safariDevToolsConsoleMsgId = 0;
 
   const originalConsole = {};

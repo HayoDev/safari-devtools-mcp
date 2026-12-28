@@ -31,6 +31,7 @@ import type {
 export class SafariDriver extends BrowserDriver {
   readonly engine = 'webdriver';
   readonly cookieCaveat = null;
+  protected override readonly consolePerPage = true;
 
   private driver: WebDriver | null = null;
   private starting: Promise<WebDriver> | null = null;
