@@ -16,6 +16,9 @@ import {SafariDriver} from './SafariDriver.js';
 
 const MAX_TAPS = 3;
 
+/** How long a new tab needs before it can load a page. */
+const NEW_TAB_MS = 300;
+
 /** How long Safari may take to follow the device when it is turned. */
 const TURN_LIMIT_MS = 4000;
 
@@ -146,6 +149,8 @@ export class IosDriver extends SafariDriver {
         if (tab) {
           await driver.switchTo().window(tab);
           await driver.getCurrentUrl();
+          // Sooner, Safari does not wait for the page and stays on about:blank.
+          await sleep(NEW_TAB_MS);
           return await this.navigate(url);
         }
       } catch (error) {

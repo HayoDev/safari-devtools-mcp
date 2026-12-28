@@ -196,7 +196,11 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
       } else if (req.url?.startsWith('/edges')) {
         res.setHeader('content-type', 'text/html');
         res.end(EDGES(req.url.split('?')[1] ?? ''));
-      } else if (req.url === '/favicon.ico') {
+      } else if (req.url === '/redirect') {
+        res.statusCode = 302;
+        res.setHeader('location', '/');
+        res.end();
+      } else if (req.url === '/favicon.ico' || req.url === '/no-page') {
         res.statusCode = 204;
         res.end();
       } else {
@@ -694,10 +698,31 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
 
   it('reports pages that cannot load', async () => {
     const started = Date.now();
-    await raw('navigate_page', {url: 'http://127.0.0.1:9/'});
+    // A port nobody listens on, and one that Safari refuses to open.
+    const closed = createServer();
+    await new Promise<void>(resolve => closed.listen(0, host, resolve));
+    const address = closed.address();
+    assert.ok(address && typeof address === 'object');
+    await new Promise(resolve => closed.close(resolve));
+    for (const url of [
+      `http://${host}:${address.port}/`,
+      'http://127.0.0.1:9/',
+    ]) {
+      const error = await fails('navigate_page', {url});
+      assert.ok(error.includes(`could not open ${url}`), error);
+      await open();
+    }
     assert.ok(Date.now() - started < 10000);
-    await open();
     assert.match(await js('() => document.title'), /Fixture/);
+    // Being sent back to the same page by the server is fine.
+    await call('navigate_page', {url: `${base}/redirect`});
+    assert.match(
+      await fails('navigate_page', {url: `${base}/no-page`}),
+      /could not open/,
+    );
+    await call('navigate_page', {url: `${base}/#part`});
+    await call('navigate_page', {url: `${base}/#part`});
+    await open();
   });
 
   describe('on iOS', {skip: !mobile}, () => {
@@ -916,6 +941,16 @@ describe(`Safari (${device ?? engine ?? 'skipped'})`, {skip: !engine}, () => {
       assert.match(await js('() => ta.value'), /"ab\\ndc"/);
       await call('press_key', {key: 'Tab'});
       assert.match(await js('() => document.activeElement.id'), /"nx"/);
+    });
+
+    it('waits for a slow page in a new tab', async () => {
+      for (let n = 0; n < 3; n++) {
+        const pages = await call('new_page', {url: `${base}/slow`});
+        assert.match(pages, /\* .*\/slow/);
+        assert.match(await js('() => document.title'), /Slow/);
+        const id = Number(/pageId=(\d+) \*/.exec(pages)?.[1]);
+        await call('close_page', {pageId: id});
+      }
     });
 
     it('says what iOS cannot do', async () => {
