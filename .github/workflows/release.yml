@@ -27,6 +27,8 @@ jobs:
     if: needs.release-please.outputs.release_created == 'true'
     # GitHub often has no macOS runner free, and nothing here needs Safari.
     runs-on: ubuntu-latest
+    env:
+      NPM_VERSION_URL: https://registry.npmjs.org/safari-devtools-mcp/${{ needs.release-please.outputs.version }}
     permissions:
       contents: read
       id-token: write
@@ -49,7 +51,20 @@ jobs:
       # It needs npm 11.5.1 or later, and Node 22 comes with npm 10.
       - run: npm install -g npm@11
 
-      - run: npm publish --access public
+      # Skipped when it is already there, so that a failed job can run again.
+      - name: Publish to npm
+        run: curl -sf -o /dev/null "$NPM_VERSION_URL" || npm publish --access public
+
+      # npm can take minutes to show a new version, and the MCP registry
+      # refuses one it cannot see.
+      - name: Wait for npm
+        run: |
+          for _ in $(seq 60); do
+            curl -sf -o /dev/null "$NPM_VERSION_URL" && exit 0
+            sleep 15
+          done
+          echo "npm does not show this version after 15 minutes. Run this job again later."
+          exit 1
 
       - name: Set version in server.json
         run: |
