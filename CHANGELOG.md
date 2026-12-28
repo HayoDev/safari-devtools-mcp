@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.13.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.12.1...safari-devtools-mcp-v1.13.0) (2026-12-28)
+
+
+### 🎉 Features
+
+* see errors from page load on iPhone simulators ([#63](https://github.com/HayoDev/safari-devtools-mcp/issues/63)) ([d187f06](https://github.com/HayoDev/safari-devtools-mcp/commit/d187f064b622340b292279ce5909e6d6fdb14675))
+
+
+### 🛠️ Fixes
+
+* say when a page did not load ([#64](https://github.com/HayoDev/safari-devtools-mcp/issues/64)) ([5f91ff1](https://github.com/HayoDev/safari-devtools-mcp/commit/5f91ff1d3619299cde5433bcf9dbbfd73b3e6c5c))
+
 ## [1.12.1](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.12.0...safari-devtools-mcp-v1.12.1) (2026-12-28)
 
 
