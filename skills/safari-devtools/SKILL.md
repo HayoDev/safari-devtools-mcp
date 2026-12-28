@@ -23,6 +23,10 @@ unsure which tools to use.
 - **Storage**: `get_cookies`, `set_cookie`, `delete_cookie`, `get_storage`,
   `set_storage`, `delete_storage` for cookie and Web Storage inspection.
 - **Scroll**: `scroll`, `scroll_to_element` for viewport control.
+- **iPhone and iPad**: `select_device` switches the other tools to real iOS
+  Safari, on a simulator or a connected device. Call it without arguments to
+  list them, and with `mac` to go back. Hover, right-click and resizing do not
+  work there.
 
 ## Recommended workflow
 
