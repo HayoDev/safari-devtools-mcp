@@ -22,6 +22,8 @@ export interface Device {
   os: string;
   /** Running or starting. */
   booted: boolean;
+  /** A physical device that Safari cannot be driven on until it has a cable. */
+  unplugged?: boolean;
 }
 
 export interface DeviceList {
@@ -79,7 +81,11 @@ const physicalDeviceSchema = z.object({
     name: z.string(),
     osVersionNumber: z.string().default(''),
   }),
-  connectionProperties: z.object({pairingState: z.string()}),
+  connectionProperties: z.object({
+    pairingState: z.string(),
+    /** "wired" or "localNetwork". Missing when the device is out of reach. */
+    transportType: z.string().optional(),
+  }),
 });
 
 /** Reads the file written by `devicectl list devices --json-output`. */
@@ -94,13 +100,15 @@ export function parsePhysical(json: string): Device[] {
     const isPad = deviceType === 'iPad';
     if (!isPad && deviceType !== 'iPhone') continue;
     if (reality !== 'physical') continue;
-    if (entry.data.connectionProperties.pairingState !== 'paired') continue;
+    const {pairingState, transportType} = entry.data.connectionProperties;
+    if (pairingState !== 'paired') continue;
     found.push({
       name,
       udid,
       kind: 'physical',
       os: `${isPad ? 'iPadOS' : 'iOS'} ${osVersionNumber}`.trim(),
       booted: true,
+      unplugged: transportType !== 'wired',
     });
   }
   return found;
@@ -138,6 +146,7 @@ function describeDevice(device: Device, all: Device[]): string {
     device.kind,
     device.os,
     device.kind === 'simulator' && device.booted ? 'booted' : '',
+    device.unplugged ? 'needs a USB cable' : '',
     // Udids are long, so show them only where the name is not enough.
     all.filter(d => d.name === device.name).length > 1 ? device.udid : '',
   ].filter(Boolean);
