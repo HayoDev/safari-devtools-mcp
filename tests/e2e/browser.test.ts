@@ -761,7 +761,7 @@ startApp();</script><script>fetch('${otherBase}/').catch(() => {});</script><a h
     await new Promise(resolve => closed.close(resolve));
     for (const url of [
       `http://${host}:${address.port}/`,
-      'http://127.0.0.1:9/',
+      `http://${host}:9/`,
     ]) {
       const error = await fails('navigate_page', {url});
       assert.ok(error.includes(`could not open ${url}`), error);
@@ -1047,10 +1047,19 @@ startApp();</script><script>fetch('${otherBase}/').catch(() => {});</script><a h
       await call('navigate_page', {url: `${base}/edges`});
       const size = () => js('() => innerWidth > innerHeight');
       assert.match(await size(), /false/);
+      if (/iPhone/.test(await js('() => navigator.userAgent'))) {
+        assert.match(
+          await call('get_safe_area_insets'),
+          /left: 0px[\s\S]*upright[\s\S]*orientation: "landscape"/,
+        );
+      }
       const turned = await call('select_device', {orientation: 'landscape'});
       const [, width, height] = /Landscape, (\d+)x(\d+)/.exec(turned) ?? [];
       assert.ok(Number(width) > Number(height), turned);
       assert.match(await size(), /true/);
+      const sideways = await call('get_safe_area_insets');
+      assert.match(sideways, /left: [1-9]\d*px/);
+      assert.doesNotMatch(sideways, /upright/);
       await call('click', {uid: await uid('Top')});
       await call('click', {uid: await uid('Low')});
       await call('click', {uid: await uid('Top')});
