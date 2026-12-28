@@ -520,6 +520,41 @@ startApp();</script><script>fetch('${otherBase}/').catch(() => {});</script><a h
     }
   });
 
+  it('sends screenshots at the size of the page', async () => {
+    const shoot = async (args: Record<string, unknown> = {}) => {
+      const result = await client.callTool(
+        {name: 'take_screenshot', arguments: args},
+        CallToolResultSchema,
+      );
+      const {content} = CallToolResultSchema.parse(result);
+      const image = content.find(part => part.type === 'image');
+      assert.ok(image?.type === 'image');
+      return Buffer.from(image.data, 'base64').readUInt32BE(16);
+    };
+    const number = async (code: string) =>
+      Number(/\n([\d.]+)\n/.exec(await js(`() => ${code}`))?.[1]);
+
+    await open();
+    const width = await number('innerWidth');
+    const ratio = await number('devicePixelRatio');
+    assert.strictEqual(await shoot(), width);
+    const box = await shoot({uid: await uid('Red box')});
+    assert.ok(Math.abs(box - 120 * ratio) <= ratio, `box is ${box} wide`);
+    // Emulation replaces devicePixelRatio, but not the real screen.
+    await js(
+      `() => { Object.defineProperty(window, 'devicePixelRatio', {get: () => 9, configurable: true}); }`,
+    );
+    assert.strictEqual(await shoot(), width);
+
+    // Without a viewport tag, iOS lays the page out wider and zooms out.
+    await call('navigate_page', {url: `${base}/wide`});
+    const wide = await number('innerWidth');
+    assert.ok(mobile ? wide > width : wide === width, `${wide} wide`);
+    const shot = await shoot();
+    assert.ok(Math.abs(shot - wide) <= 1, `${shot} for ${wide}`);
+    await open();
+  });
+
   it('cannot be turned on the Mac', {skip: mobile}, async () => {
     assert.match(
       await fails('select_device', {orientation: 'landscape'}),

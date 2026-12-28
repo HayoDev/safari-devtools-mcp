@@ -3,16 +3,24 @@
  * Mirrors chrome-devtools-mcp tool name: take_screenshot
  *
  * Always PNG. Full-page capture needs the native engine (Safari 27+).
+ *
+ * Pages are sent at their CSS size. An iPhone has nine pixels for each CSS
+ * pixel, which cost far more tokens and did not help agents find more bugs.
  */
 
 import {z} from 'zod';
 import {writeFile} from 'fs/promises';
+import {longestSide, shrinkPng} from '../image.js';
 import {defineTool} from './types.js';
+
+/** Models refuse images with a longer side. */
+const MAX_SIDE = 8000;
 
 export const tools = [
   defineTool({
     name: 'take_screenshot',
-    description: 'Take a screenshot of the page or element.',
+    description:
+      'Take a screenshot of the page or element. Elements keep their full resolution.',
     slimDescription: 'Screenshot page or element.',
     schema: {
       uid: z
@@ -65,8 +73,15 @@ export const tools = [
         };
       }
 
-      // Check size — if too large for inline base64, save to temp file
-      if (base64Data.length >= 2_000_000) {
+      let image = base64Data;
+      if (!params.uid) {
+        // An open dialog blocks scripts. The full size is fine then.
+        const ratio = await driver.pixelRatio().catch(() => 1);
+        if (ratio > 1) image = await shrinkPng(base64Data, ratio);
+      }
+
+      // Save images that are too large to send, with every pixel.
+      if (image.length >= 2_000_000 || longestSide(image) > MAX_SIDE) {
         const {tmpdir} = await import('os');
         const {join} = await import('path');
         const tempPath = join(tmpdir(), `safari-screenshot-${Date.now()}.png`);
@@ -79,7 +94,7 @@ export const tools = [
               type: 'text' as const,
               text: [
                 description,
-                `\nScreenshot (${sizeMB} MB) exceeded the 1.5 MB inline limit and was saved to: ${tempPath}`,
+                `\nScreenshot (${sizeMB} MB) is too large to show and was saved to: ${tempPath}`,
                 'Tip: Use the filePath parameter to save directly to a preferred location, or use resize_page to reduce viewport size before capturing.',
               ].join('\n'),
             },
@@ -92,7 +107,7 @@ export const tools = [
           {type: 'text' as const, text: description},
           {
             type: 'image' as const,
-            data: base64Data,
+            data: image,
             mimeType: 'image/png',
           },
         ],

@@ -16,7 +16,8 @@ unsure which tools to use.
 - **Debugging**: `list_console_messages`, `list_network_requests` for runtime
   diagnostics. Use `get_console_message` / `get_network_request` for details.
 - **Screenshots**: `take_screenshot` for visual state. Prefer `take_snapshot`
-  for programmatic inspection.
+  for programmatic inspection. Pass a `uid` to see one element at
+  full resolution.
 - **Page content**: `get_page_content` (title + text), `get_html_source`,
   `extract_links`, `extract_meta`.
 - **CSS**: `get_computed_style` for styling information on any element.
