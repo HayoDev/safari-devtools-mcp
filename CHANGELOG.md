@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.12.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.11.0...safari-devtools-mcp-v1.12.0) (2026-12-28)
+
+
+### 🎉 Features
+
+* turn an iPhone or iPad to landscape, and say when a field would zoom ([#57](https://github.com/HayoDev/safari-devtools-mcp/issues/57)) ([dd6d071](https://github.com/HayoDev/safari-devtools-mcp/commit/dd6d0718afd2949981b0d48fd152857cd17e1c6f))
+
+
+### 🛠️ Fixes
+
+* lead with the bugs that only show up in Safari ([#55](https://github.com/HayoDev/safari-devtools-mcp/issues/55)) ([9139bb6](https://github.com/HayoDev/safari-devtools-mcp/commit/9139bb679695cce01eefdf08e22741c6c49e118f))
+* show controls that take clicks but cannot be seen ([#56](https://github.com/HayoDev/safari-devtools-mcp/issues/56)) ([f851d05](https://github.com/HayoDev/safari-devtools-mcp/commit/f851d05b828f2d62d2622243b6328e8a06a37389))
+
 ## [1.11.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.10.1...safari-devtools-mcp-v1.11.0) (2026-12-27)
 
 
