@@ -7,13 +7,15 @@
 
 **Find and fix the bugs that only show up in Safari, on your Mac and your iPhone.**
 
-`safari-devtools-mcp` is an MCP server that lets your coding agent (Claude, Cursor, Copilot, Gemini and others) see, click through and debug your site in real Safari: on macOS, in the iOS Simulator, and on an iPhone connected to your Mac. It is the Safari counterpart to [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp).
+With this MCP server, your coding agent no longer has to guess what your site does on an iPhone. It opens the page in Safari there, sees the bug, fixes it and sees that the fix worked.
 
 ![The same checkout page three times. In Chrome at iPhone size it looks fine. In Safari on iPhone the pay button is cut off. After a one-line fix it is visible.](docs/images/iphone-toolbar-bug.png)
 
 > It works in Chrome. Check in Safari on this Mac and on the iPhone 17 simulator that a customer can pay, and fix what is broken.
 
-That prompt was enough for an agent to find this bug, fix it and check both browsers again in about a minute. [Try it yourself](examples/iphone-toolbar-bug).
+That prompt was enough for an agent to find this bug, fix it with one line and check both again in about a minute. [Try it yourself](examples/iphone-toolbar-bug).
+
+It works in Safari on your Mac, in the iOS Simulator, and on an iPhone or iPad connected with a USB cable. Use it from Claude, Cursor, Copilot, Gemini and other MCP clients. It is the Safari counterpart to [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp).
 
 ```bash
 claude mcp add safari-devtools -- npx -y safari-devtools-mcp@latest
