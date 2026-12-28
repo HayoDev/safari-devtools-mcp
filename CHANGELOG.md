@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.14.1](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.14.0...safari-devtools-mcp-v1.14.1) (2026-12-28)
+
+
+### 🛠️ Fixes
+
+* say that an upright iPhone does not show the notch ([#70](https://github.com/HayoDev/safari-devtools-mcp/issues/70)) ([0c7775e](https://github.com/HayoDev/safari-devtools-mcp/commit/0c7775efecf48fd651e2134c0c7b85bf69791838))
+
+
+### 📄 Documentation
+
+* lead the README with checking on an iPhone ([#72](https://github.com/HayoDev/safari-devtools-mcp/issues/72)) ([c0e98bf](https://github.com/HayoDev/safari-devtools-mcp/commit/c0e98bfe4c561118024661ac6ec69d9271d56a1c))
+* publish the benchmark ([#69](https://github.com/HayoDev/safari-devtools-mcp/issues/69)) ([a34575c](https://github.com/HayoDev/safari-devtools-mcp/commit/a34575c61cd64b71545b86dc7b95fd3aba6c820f))
+
 ## [1.14.0](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.13.0...safari-devtools-mcp-v1.14.0) (2026-12-28)
 
 
