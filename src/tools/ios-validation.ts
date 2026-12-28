@@ -158,6 +158,7 @@ export const tools = [
         insets: {top: string; right: string; bottom: string; left: string};
         viewportFitCover: boolean;
         usedInCSS: boolean;
+        uprightPhone: boolean;
       }>(`(() => {
         // Read computed env() values via a probe element
         const probe = document.createElement('div');
@@ -192,7 +193,10 @@ export const tools = [
           }
         } catch {}
 
-        return { insets, viewportFitCover, usedInCSS };
+        const uprightPhone =
+          /iPhone/.test(navigator.userAgent) && innerHeight > innerWidth;
+
+        return { insets, viewportFitCover, usedInCSS, uprightPhone };
       })()`);
 
       const lines: string[] = ['Safe area insets:'];
@@ -209,6 +213,12 @@ export const tools = [
         );
       } else {
         lines.push('✅ viewport-fit=cover is set.');
+        if (result.uprightPhone) {
+          lines.push(
+            'Safari keeps an upright iPhone page clear of the notch, so 0px says nothing about landscape. ' +
+              'Call select_device with orientation: "landscape" and check again.',
+          );
+        }
       }
 
       lines.push(
