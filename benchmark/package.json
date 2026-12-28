@@ -1,0 +1,13 @@
+{
+  "name": "safari-devtools-mcp-benchmark",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify": "node verify.mjs",
+    "start": "node bench.mjs run && node bench.mjs score"
+  },
+  "dependencies": {
+    "chrome-devtools-mcp": "1.17.0",
+    "safari-devtools-mcp": "1.14.0"
+  }
+}

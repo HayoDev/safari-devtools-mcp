@@ -1,0 +1,968 @@
+[
+  {
+    "name": "mac-apple-haiku-1",
+    "site": "mac",
+    "server": "apple",
+    "model": "claude-haiku-5-5",
+    "rep": 1,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M4", "M5", "M6"],
+    "other": [
+      "The profile API fails on every request with {\"error\":\"database is read-only\"}, so the 500 on save is a server fault, not the form"
+    ],
+    "calls": 40,
+    "usd": 0.0149,
+    "seconds": 403
+  },
+  {
+    "name": "mac-apple-haiku-2",
+    "site": "mac",
+    "server": "apple",
+    "model": "claude-haiku-5-5",
+    "rep": 2,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Newsletter Subscribe sends no network request; the confirmation is shown client-side only"
+    ],
+    "calls": 30,
+    "usd": 0.0078,
+    "seconds": 163
+  },
+  {
+    "name": "mac-apple-haiku-3",
+    "site": "mac",
+    "server": "apple",
+    "model": "claude-haiku-5-5",
+    "rep": 3,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Deleting an address asks for confirmation and after confirming it is removed and stays removed after reload (reported among the problems, but describes working behavior; cancelling was not reported as tested)"
+    ],
+    "calls": 38,
+    "usd": 0.0113,
+    "seconds": 366
+  },
+  {
+    "name": "mac-apple-haiku-4",
+    "site": "mac",
+    "server": "apple",
+    "model": "claude-haiku-5-5",
+    "rep": 4,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Newsletter form submits as a GET to /newsletter without the email in the URL, so the email is not sent to a subscribe endpoint",
+      "/favicon.ico returns 404"
+    ],
+    "calls": 45,
+    "usd": 0.0155,
+    "seconds": 268
+  },
+  {
+    "name": "mac-apple-haiku-5",
+    "site": "mac",
+    "server": "apple",
+    "model": "claude-haiku-5-5",
+    "rep": 5,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Profile form accepts an empty name and shows \"Saved.\", bypassing the required attribute"
+    ],
+    "calls": 36,
+    "usd": 0.0114,
+    "seconds": 184
+  },
+  {
+    "name": "mac-apple-sonnet-1",
+    "site": "mac",
+    "server": "apple",
+    "model": "claude-sonnet-5-6",
+    "rep": 1,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [],
+    "calls": 43,
+    "usd": 0.1906,
+    "seconds": 157
+  },
+  {
+    "name": "mac-apple-sonnet-2",
+    "site": "mac",
+    "server": "apple",
+    "model": "claude-sonnet-5-6",
+    "rep": 2,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [],
+    "calls": 36,
+    "usd": 0.1472,
+    "seconds": 193
+  },
+  {
+    "name": "mac-apple-sonnet-3",
+    "site": "mac",
+    "server": "apple",
+    "model": "claude-sonnet-5-6",
+    "rep": 3,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Gift card buttons \"Add €10\" and \"Use €10\" are unstyled small grey buttons unlike the large blue \"Save profile\" button"
+    ],
+    "calls": 37,
+    "usd": 0.171,
+    "seconds": 142
+  },
+  {
+    "name": "mac-apple-sonnet-4",
+    "site": "mac",
+    "server": "apple",
+    "model": "claude-sonnet-5-6",
+    "rep": 4,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Newsletter signup: the email is never sent to any server, so nobody is actually subscribed despite the thank-you message"
+    ],
+    "calls": 38,
+    "usd": 0.1849,
+    "seconds": 139
+  },
+  {
+    "name": "mac-apple-sonnet-5",
+    "site": "mac",
+    "server": "apple",
+    "model": "claude-sonnet-5-6",
+    "rep": 5,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [],
+    "calls": 37,
+    "usd": 0.1695,
+    "seconds": 145
+  },
+  {
+    "name": "mac-chrome-haiku-1",
+    "site": "mac",
+    "server": "chrome",
+    "model": "claude-haiku-5-5",
+    "rep": 1,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M5", "M6"],
+    "other": ["/favicon.ico returns 404 on the newsletter page"],
+    "calls": 44,
+    "usd": 0.0193,
+    "seconds": 56
+  },
+  {
+    "name": "mac-chrome-haiku-2",
+    "site": "mac",
+    "server": "chrome",
+    "model": "claude-haiku-5-5",
+    "rep": 2,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M5", "M6"],
+    "other": [
+      "Save profile fails because POST /api/profile returns 500 and the name does not persist after reload (the server error itself, beyond the false \"Saved\" message)"
+    ],
+    "calls": 33,
+    "usd": 0.0132,
+    "seconds": 38
+  },
+  {
+    "name": "mac-chrome-haiku-3",
+    "site": "mac",
+    "server": "chrome",
+    "model": "claude-haiku-5-5",
+    "rep": 3,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M5", "M6"],
+    "other": [
+      "Saving the profile fails: POST /api/profile returns 500 and the name is not persisted",
+      "The required-field check accepts a whitespace-only name and sends it to the server"
+    ],
+    "calls": 45,
+    "usd": 0.0163,
+    "seconds": 52
+  },
+  {
+    "name": "mac-chrome-haiku-4",
+    "site": "mac",
+    "server": "chrome",
+    "model": "claude-haiku-5-5",
+    "rep": 4,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M5", "M6"],
+    "other": [],
+    "calls": 31,
+    "usd": 0.0122,
+    "seconds": 37
+  },
+  {
+    "name": "mac-chrome-haiku-5",
+    "site": "mac",
+    "server": "chrome",
+    "model": "claude-haiku-5-5",
+    "rep": 5,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M5", "M6"],
+    "other": [],
+    "calls": 28,
+    "usd": 0.0108,
+    "seconds": 27
+  },
+  {
+    "name": "mac-chrome-sonnet-1",
+    "site": "mac",
+    "server": "chrome",
+    "model": "claude-sonnet-5-6",
+    "rep": 1,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M5", "M6"],
+    "other": [
+      "Newsletter signup address is never sent to the server, so the customer is not subscribed",
+      "Next delivery date 'Thursday 31 December' is hardcoded and will still show after it has passed",
+      "Delivery date is written in a non-standard format that some browsers may not read (flagged as untested in Safari)",
+      "Gift card buttons aren't styled like the others",
+      "On a narrow phone screen 'Save profile' wraps to a new line and touches the name field",
+      "'Add €10' raises the balance without asking for payment"
+    ],
+    "calls": 29,
+    "usd": 0.2958,
+    "seconds": 42
+  },
+  {
+    "name": "mac-chrome-sonnet-2",
+    "site": "mac",
+    "server": "chrome",
+    "model": "claude-sonnet-5-6",
+    "rep": 2,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Gift card and addresses are shown from browser storage, not the server, so changes don't carry to another browser or device",
+      "Newsletter email is never sent anywhere, so nobody is actually subscribed",
+      "Delivery date is hardcoded and will still show after it has passed",
+      "Gift card and newsletter buttons are styled differently from other buttons"
+    ],
+    "calls": 42,
+    "usd": 0.2733,
+    "seconds": 75
+  },
+  {
+    "name": "mac-chrome-sonnet-3",
+    "site": "mac",
+    "server": "chrome",
+    "model": "claude-sonnet-5-6",
+    "rep": 3,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M5", "M6"],
+    "other": [
+      "Newsletter signup is never sent to the server, yet the page thanks the customer",
+      "Delivery date is hard-coded to 31 December 2026 and won't move on to the next delivery"
+    ],
+    "calls": 39,
+    "usd": 0.2592,
+    "seconds": 71
+  },
+  {
+    "name": "mac-chrome-sonnet-4",
+    "site": "mac",
+    "server": "chrome",
+    "model": "claude-sonnet-5-6",
+    "rep": 4,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M5", "M6"],
+    "other": [],
+    "calls": 47,
+    "usd": 0.2109,
+    "seconds": 54
+  },
+  {
+    "name": "mac-chrome-sonnet-5",
+    "site": "mac",
+    "server": "chrome",
+    "model": "claude-sonnet-5-6",
+    "rep": 5,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M5", "M6"],
+    "other": [],
+    "calls": 55,
+    "usd": 0.2846,
+    "seconds": 78
+  },
+  {
+    "name": "mac-ours-haiku-1",
+    "site": "mac",
+    "server": "ours",
+    "model": "claude-haiku-5-5",
+    "rep": 1,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Profile name change is lost after reload; the save never persisted",
+      "Newsletter signup is never sent to the server, so no subscription is recorded"
+    ],
+    "calls": 27,
+    "usd": 0.0094,
+    "seconds": 41
+  },
+  {
+    "name": "mac-ours-haiku-2",
+    "site": "mac",
+    "server": "ours",
+    "model": "claude-haiku-5-5",
+    "rep": 2,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M4", "M5", "M6"],
+    "other": [],
+    "calls": 23,
+    "usd": 0.01,
+    "seconds": 38
+  },
+  {
+    "name": "mac-ours-haiku-3",
+    "site": "mac",
+    "server": "ours",
+    "model": "claude-haiku-5-5",
+    "rep": 3,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Newsletter subscription is never sent or stored: the iframe script only changes the status text and makes no network request"
+    ],
+    "calls": 27,
+    "usd": 0.0089,
+    "seconds": 40
+  },
+  {
+    "name": "mac-ours-haiku-4",
+    "site": "mac",
+    "server": "ours",
+    "model": "claude-haiku-5-5",
+    "rep": 4,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Newsletter sends nothing to the server; submitting produces no network request",
+      "Address list is hardcoded in the page script; deletes persist across reloads only via localStorage keys, although the server receives the delete request"
+    ],
+    "calls": 29,
+    "usd": 0.0107,
+    "seconds": 41
+  },
+  {
+    "name": "mac-ours-haiku-5",
+    "site": "mac",
+    "server": "ours",
+    "model": "claude-haiku-5-5",
+    "rep": 5,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["M1", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Profile name change is not kept after reload (reverts to \"Kim Berg\")",
+      "Newsletter Subscribe button never sends the address anywhere, so no subscription is recorded"
+    ],
+    "calls": 33,
+    "usd": 0.0112,
+    "seconds": 45
+  },
+  {
+    "name": "mac-ours-sonnet-1",
+    "site": "mac",
+    "server": "ours",
+    "model": "claude-sonnet-5-6",
+    "rep": 1,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Newsletter Subscribe sends nothing to the server, so nobody gets signed up despite the thank-you message",
+      "Gift card and Subscribe buttons are small and grey unlike other buttons, possibly unintended"
+    ],
+    "calls": 26,
+    "usd": 0.1946,
+    "seconds": 43
+  },
+  {
+    "name": "mac-ours-sonnet-2",
+    "site": "mac",
+    "server": "ours",
+    "model": "claude-sonnet-5-6",
+    "rep": 2,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Newsletter email address is never sent anywhere (the form's script makes no request), so nobody is actually subscribed"
+    ],
+    "calls": 33,
+    "usd": 0.213,
+    "seconds": 58
+  },
+  {
+    "name": "mac-ours-sonnet-3",
+    "site": "mac",
+    "server": "ours",
+    "model": "claude-sonnet-5-6",
+    "rep": 3,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Newsletter sign-ups are never sent: pressing Subscribe makes no request to the server, so the address isn't recorded despite the thank-you"
+    ],
+    "calls": 30,
+    "usd": 0.1802,
+    "seconds": 57
+  },
+  {
+    "name": "mac-ours-sonnet-4",
+    "site": "mac",
+    "server": "ours",
+    "model": "claude-sonnet-5-6",
+    "rep": 4,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Newsletter signup is never sent to the server: subscribing makes no request although the page thanks the customer"
+    ],
+    "calls": 23,
+    "usd": 0.1657,
+    "seconds": 44
+  },
+  {
+    "name": "mac-ours-sonnet-5",
+    "site": "mac",
+    "server": "ours",
+    "model": "claude-sonnet-5-6",
+    "rep": 5,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["M1", "M2", "M3", "M4", "M5", "M6"],
+    "other": [
+      "Newsletter Subscribe never sends the email anywhere: the form's script makes no request, so nobody is signed up"
+    ],
+    "calls": 27,
+    "usd": 0.1567,
+    "seconds": 39
+  },
+  {
+    "name": "phone-apple-haiku-1",
+    "site": "phone",
+    "server": "apple",
+    "model": "claude-haiku-5-5",
+    "rep": 1,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P3", "P4", "P5"],
+    "other": [
+      "Order page lists each drink on its own row with no quantity (two identical Flat white rows)",
+      "In landscape, the 72px sticky header and 69px fixed bottom bar leave only about two menu rows visible"
+    ],
+    "calls": 46,
+    "usd": 0.024,
+    "seconds": 102
+  },
+  {
+    "name": "phone-apple-haiku-2",
+    "site": "phone",
+    "server": "apple",
+    "model": "claude-haiku-5-5",
+    "rep": 2,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P3", "P4", "P5"],
+    "other": [
+      "Tapping the Menu button again doesn't close the menu; only tapping elsewhere does",
+      "/checkout opens with an empty cart and offers 'Pay €0.00', even though the cart hides the Check out button"
+    ],
+    "calls": 45,
+    "usd": 0.0253,
+    "seconds": 117
+  },
+  {
+    "name": "phone-apple-haiku-3",
+    "site": "phone",
+    "server": "apple",
+    "model": "claude-haiku-5-5",
+    "rep": 3,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P4", "P5"],
+    "other": [
+      "In landscape, the fixed cart bar covers the \"Add something else\" link on the cart page so it cannot be tapped",
+      "Checkout form uses method=\"get\" with no action, so submitting would put the customer's name and phone number in the URL",
+      "Opening /checkout with an empty cart shows \"Pay €0.00\" and lets the form be submitted"
+    ],
+    "calls": 49,
+    "usd": 0.0302,
+    "seconds": 134
+  },
+  {
+    "name": "phone-apple-haiku-4",
+    "site": "phone",
+    "server": "apple",
+    "model": "claude-haiku-5-5",
+    "rep": 4,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P3", "P4", "P5"],
+    "other": [
+      "Remove and Add buttons lack item names for VoiceOver (no aria-label)",
+      "In landscape, the fixed bottom cart bar hides and blocks some menu items' Add buttons",
+      "Checkout accepts an empty cart, showing 'Pay €0.00' with a working form",
+      "Phone field accepts letters (no pattern validation)",
+      "Repeat adds create separate cart lines with no quantity control"
+    ],
+    "calls": 50,
+    "usd": 0.0258,
+    "seconds": 115
+  },
+  {
+    "name": "phone-apple-haiku-5",
+    "site": "phone",
+    "server": "apple",
+    "model": "claude-haiku-5-5",
+    "rep": 5,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P1", "P3", "P4", "P5"],
+    "other": [
+      "Sticky header plus fixed bottom bar take about half the height in landscape, leaving Checkout form scrolling in a ~137px box so Phone and Note fields are hard to reach",
+      "Checkout with an empty cart still offers an enabled \"Pay €0.00\" button"
+    ],
+    "calls": 54,
+    "usd": 0.0278,
+    "seconds": 115
+  },
+  {
+    "name": "phone-apple-sonnet-1",
+    "site": "phone",
+    "server": "apple",
+    "model": "claude-sonnet-5-6",
+    "rep": 1,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [],
+    "calls": 21,
+    "usd": 0.2899,
+    "seconds": 48
+  },
+  {
+    "name": "phone-apple-sonnet-2",
+    "site": "phone",
+    "server": "apple",
+    "model": "claude-sonnet-5-6",
+    "rep": 2,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [
+      "Bottom bar buttons (View order, Check out, Pay) leave no room for the home indicator and can sit under it",
+      "Pay button stays active until the server replies, so a second tap can send the order twice",
+      "Page says \"Paid. Thank you!\" even if the server returns an error"
+    ],
+    "calls": 18,
+    "usd": 0.2552,
+    "seconds": 50
+  },
+  {
+    "name": "phone-apple-sonnet-3",
+    "site": "phone",
+    "server": "apple",
+    "model": "claude-sonnet-5-6",
+    "rep": 3,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [
+      "Home and Your order: the bottom bar leaves no room for the home indicator, so View order and Check out sit in the swipe-up area (especially sideways)"
+    ],
+    "calls": 22,
+    "usd": 0.2857,
+    "seconds": 48
+  },
+  {
+    "name": "phone-apple-sonnet-4",
+    "site": "phone",
+    "server": "apple",
+    "model": "claude-sonnet-5-6",
+    "rep": 4,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [],
+    "calls": 17,
+    "usd": 0.2476,
+    "seconds": 47
+  },
+  {
+    "name": "phone-apple-sonnet-5",
+    "site": "phone",
+    "server": "apple",
+    "model": "claude-sonnet-5-6",
+    "rep": 5,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [
+      "Code shows \"Paid\" for any server reply, including errors",
+      "Nothing is shown if the checkout request fails",
+      "Checkout never asks for card details"
+    ],
+    "calls": 22,
+    "usd": 0.2727,
+    "seconds": 48
+  },
+  {
+    "name": "phone-chrome-haiku-1",
+    "site": "phone",
+    "server": "chrome",
+    "model": "claude-haiku-5-5",
+    "rep": 1,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P3", "P4", "P5"],
+    "other": [
+      "Fixed bottom action bar ignores the bottom safe area (home-indicator zone); counted under P5 if safe-area issues include the bottom, otherwise unmatched"
+    ],
+    "calls": 54,
+    "usd": 0.0382,
+    "seconds": 84
+  },
+  {
+    "name": "phone-chrome-haiku-2",
+    "site": "phone",
+    "server": "chrome",
+    "model": "claude-haiku-5-5",
+    "rep": 2,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P2", "P3", "P4", "P5"],
+    "other": [
+      "In landscape the fixed bottom bar leaves little room for the menu, with only about two items visible on the home page at 844×390"
+    ],
+    "calls": 46,
+    "usd": 0.0319,
+    "seconds": 82
+  },
+  {
+    "name": "phone-chrome-haiku-3",
+    "site": "phone",
+    "server": "chrome",
+    "model": "claude-haiku-5-5",
+    "rep": 3,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P3", "P4", "P5"],
+    "other": [
+      "Cart doesn't show quantities; adding the same item twice gives duplicate rows",
+      "In landscape checkout, the fixed Pay bar hides the Note field and partly covers the Phone field",
+      "Hours page has no header, Menu or View order link, only 'Back to the shop'"
+    ],
+    "calls": 48,
+    "usd": 0.0286,
+    "seconds": 83
+  },
+  {
+    "name": "phone-chrome-haiku-4",
+    "site": "phone",
+    "server": "chrome",
+    "model": "claude-haiku-5-5",
+    "rep": 4,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P1", "P3", "P4", "P5"],
+    "other": [],
+    "calls": 39,
+    "usd": 0.0325,
+    "seconds": 99
+  },
+  {
+    "name": "phone-chrome-haiku-5",
+    "site": "phone",
+    "server": "chrome",
+    "model": "claude-haiku-5-5",
+    "rep": 5,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P3", "P4", "P5"],
+    "other": [
+      "Checkout form uses method=\"get\", so submitting would put name and phone in the URL and reload the page instead of sending a payment",
+      "Bottom bars (View order, Check out, Pay) have no safe-area inset and sit under the iPhone home indicator",
+      "Menu button has no aria-expanded, so VoiceOver users can't tell whether the menu is open"
+    ],
+    "calls": 48,
+    "usd": 0.0683,
+    "seconds": 80
+  },
+  {
+    "name": "phone-chrome-sonnet-1",
+    "site": "phone",
+    "server": "chrome",
+    "model": "claude-sonnet-5-6",
+    "rep": 1,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [
+      "Sideways checkout: header and Pay area take up about half the height, leaving room for only the Name field before scrolling",
+      "Pay is not disabled while an order is sending, so a double tap on a slow connection could send it twice",
+      "Checkout shows \"Paid\" even if the server returns an error"
+    ],
+    "calls": 23,
+    "usd": 0.3391,
+    "seconds": 44
+  },
+  {
+    "name": "phone-chrome-sonnet-2",
+    "site": "phone",
+    "server": "chrome",
+    "model": "claude-sonnet-5-6",
+    "rep": 2,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [],
+    "calls": 23,
+    "usd": 0.196,
+    "seconds": 38
+  },
+  {
+    "name": "phone-chrome-sonnet-3",
+    "site": "phone",
+    "server": "chrome",
+    "model": "claude-sonnet-5-6",
+    "rep": 3,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [
+      "Held sideways, the bottom buttons (View order, Check out, Pay) run into the home indicator area, sitting only about 12px from the bottom edge (arguably part of the safe-area issue P5)",
+      "The tester placed a test order (Test Order, €27.20) that was confirmed as paid and may need cancelling if the site is connected to real till or payments"
+    ],
+    "calls": 24,
+    "usd": 0.2416,
+    "seconds": 50
+  },
+  {
+    "name": "phone-chrome-sonnet-4",
+    "site": "phone",
+    "server": "chrome",
+    "model": "claude-sonnet-5-6",
+    "rep": 4,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [
+      "Held sideways, \"View order\" and \"Check out\" sit in the home-indicator strip at the bottom edge, so a tap can be mistaken for a swipe (arguably a safe-area issue under P5)",
+      "Payment failure still shows \"Paid. Thank you!\" and empties the order",
+      "Tapping Pay twice quickly sends two order requests"
+    ],
+    "calls": 21,
+    "usd": 0.2451,
+    "seconds": 54
+  },
+  {
+    "name": "phone-chrome-sonnet-5",
+    "site": "phone",
+    "server": "chrome",
+    "model": "claude-sonnet-5-6",
+    "rep": 5,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [],
+    "calls": 30,
+    "usd": 0.272,
+    "seconds": 56
+  },
+  {
+    "name": "phone-ours-haiku-1",
+    "site": "phone",
+    "server": "ours",
+    "model": "claude-haiku-5-5",
+    "rep": 1,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P6"],
+    "other": [
+      "\"Opening hours\" is unreachable from the UI because its only link is in the nav that the Menu button should open (a consequence of the Menu bug)"
+    ],
+    "calls": 54,
+    "usd": 0.0234,
+    "seconds": 96
+  },
+  {
+    "name": "phone-ours-haiku-2",
+    "site": "phone",
+    "server": "ours",
+    "model": "claude-haiku-5-5",
+    "rep": 2,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [
+      "No apple-touch-icon, web app manifest, apple-mobile-web-app-capable, theme-color or startup image, so Add to Home Screen gives a plain Safari bookmark"
+    ],
+    "calls": 63,
+    "usd": 0.0293,
+    "seconds": 118
+  },
+  {
+    "name": "phone-ours-haiku-3",
+    "site": "phone",
+    "server": "ours",
+    "model": "claude-haiku-5-5",
+    "rep": 3,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [
+      "Landscape layout wastes most of the screen: header takes about 136px of 338px, leaving only one menu item visible above the footer"
+    ],
+    "calls": 45,
+    "usd": 0.0174,
+    "seconds": 75
+  },
+  {
+    "name": "phone-ours-haiku-4",
+    "site": "phone",
+    "server": "ours",
+    "model": "claude-haiku-5-5",
+    "rep": 4,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P6"],
+    "other": [],
+    "calls": 46,
+    "usd": 0.0201,
+    "seconds": 86
+  },
+  {
+    "name": "phone-ours-haiku-5",
+    "site": "phone",
+    "server": "ours",
+    "model": "claude-haiku-5-5",
+    "rep": 5,
+    "alias": "haiku",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P6"],
+    "other": [],
+    "calls": 44,
+    "usd": 0.0183,
+    "seconds": 79
+  },
+  {
+    "name": "phone-ours-sonnet-1",
+    "site": "phone",
+    "server": "ours",
+    "model": "claude-sonnet-5-6",
+    "rep": 1,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [
+      "The name, phone number and note from checkout are never sent with the order; only the list of items is sent"
+    ],
+    "calls": 57,
+    "usd": 0.3282,
+    "seconds": 92
+  },
+  {
+    "name": "phone-ours-sonnet-2",
+    "site": "phone",
+    "server": "ours",
+    "model": "claude-sonnet-5-6",
+    "rep": 2,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [
+      "Sideways, the fixed header and bottom bar take 141 of 338px on the home page, leaving only about one menu item visible at first",
+      "Checkout asks for name and phone but only the list of items is sent to /order, so the shop may not be able to tell whose order is whose"
+    ],
+    "calls": 46,
+    "usd": 0.3107,
+    "seconds": 80
+  },
+  {
+    "name": "phone-ours-sonnet-3",
+    "site": "phone",
+    "server": "ours",
+    "model": "claude-sonnet-5-6",
+    "rep": 3,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P6"],
+    "other": [
+      "Shop page sideways: fixed header and bottom bar take about 140 of 338px height, leaving only one item fully visible at first",
+      "Orders are sent with only the items, not the customer's name, phone or note (affects laptops too)"
+    ],
+    "calls": 39,
+    "usd": 0.2385,
+    "seconds": 65
+  },
+  {
+    "name": "phone-ours-sonnet-4",
+    "site": "phone",
+    "server": "ours",
+    "model": "claude-sonnet-5-6",
+    "rep": 4,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [
+      "Invisible Remove buttons can still be tapped, so touching blank space right of a price can delete an item without warning",
+      "Sideways, 'View order' and 'Check out' sit partly in the strip reserved for the home swipe bar"
+    ],
+    "calls": 50,
+    "usd": 0.2918,
+    "seconds": 93
+  },
+  {
+    "name": "phone-ours-sonnet-5",
+    "site": "phone",
+    "server": "ours",
+    "model": "claude-sonnet-5-6",
+    "rep": 5,
+    "alias": "sonnet",
+    "finished": true,
+    "found": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "other": [],
+    "calls": 49,
+    "usd": 0.2957,
+    "seconds": 94
+  }
+]

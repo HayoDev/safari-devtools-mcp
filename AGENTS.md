@@ -34,6 +34,8 @@ injected script also need an end-to-end run.
   `dom.ts`, which also look inside components and iframes
 - `src/formatters/`: tool output
 - `skills/`: guides served as MCP prompts
+- `benchmark/`: compares this server with Apple's and Chrome's. `results.json` is
+  measured, never edited by hand
 - `docs/design/`: why things are the way they are. Read
   `2026-12-27-native-engine.md` before changing `src/native/`
 
