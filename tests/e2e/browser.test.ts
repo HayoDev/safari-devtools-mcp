@@ -761,7 +761,7 @@ startApp();</script><script>fetch('${otherBase}/').catch(() => {});</script><a h
     await new Promise(resolve => closed.close(resolve));
     for (const url of [
       `http://${host}:${address.port}/`,
-      'http://127.0.0.1:9/',
+      `http://${host}:9/`,
     ]) {
       const error = await fails('navigate_page', {url});
       assert.ok(error.includes(`could not open ${url}`), error);
