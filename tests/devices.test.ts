@@ -162,7 +162,7 @@ function setup(
     },
     close: async () => {
       log.push(`close ${name}`);
-      if (options.slowClose) await sleep(60_000);
+      if (options.slowClose) await new Promise(() => undefined);
     },
   });
   const mac = session('mac');
