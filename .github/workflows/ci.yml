@@ -9,9 +9,50 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
-  # One job, because macOS runners can take minutes to become available.
-  build-and-test:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      needs_safari: ${{ steps.changes.outputs.needs_safari }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # The package is for macOS only, which npm would refuse to install here.
+      - run: npm ci --force
+
+      - run: npm run check-format
+
+      - run: npm test
+
+      # Documentation and release pull requests cannot break anything in Safari.
+      - name: See if Safari has to be tested
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES_URL: repos/${{ github.repository }}/pulls/${{ github.event.number }}/files
+          IS_RELEASE: ${{ startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          files=$(gh api --paginate "$FILES_URL" --jq '.[] | .filename, (.previous_filename // empty)')
+          needs_safari=true
+          if [ "$IS_RELEASE" = true ] || ! grep -qvE '\.md$|^(docs|examples|benchmark)/|^LICENSE$' <<< "$files"; then
+            needs_safari=false
+          fi
+          echo "needs_safari=$needs_safari" | tee -a "$GITHUB_OUTPUT"
+
+  # GitHub often has no macOS runner free, and cancels the job after 15 minutes.
+  # So use one only when needed, in a single job.
+  safari:
+    needs: check
+    if: needs.check.outputs.needs_safari == 'true'
     runs-on: macos-latest
     timeout-minutes: 10
     steps:
@@ -22,8 +63,6 @@ jobs:
           node-version-file: .nvmrc
 
       - run: npm ci
-
-      - run: npm run check-format
 
       - run: npm test
 
