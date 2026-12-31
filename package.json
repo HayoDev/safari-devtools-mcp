@@ -1,7 +1,7 @@
 {
   "name": "safari-devtools-mcp",
   "mcpName": "io.github.HayoDev/safari-devtools-mcp",
-  "version": "1.14.1",
+  "version": "1.14.2",
   "description": "Find and fix the bugs that only show up in Safari, on your Mac and your iPhone",
   "type": "module",
   "main": "build/src/index.js",

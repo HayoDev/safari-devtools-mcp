@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.14.2](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.14.1...safari-devtools-mcp-v1.14.2) (2026-12-31)
+
+
+### 📄 Documentation
+
+* show the promo video at the top of the README ([#75](https://github.com/HayoDev/safari-devtools-mcp/issues/75)) ([ab9a125](https://github.com/HayoDev/safari-devtools-mcp/commit/ab9a1251113419b9de8dd6439b7045853223ebf6))
+
 ## [1.14.1](https://github.com/HayoDev/safari-devtools-mcp/compare/safari-devtools-mcp-v1.14.0...safari-devtools-mcp-v1.14.1) (2026-12-28)
 
 
