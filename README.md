@@ -9,7 +9,7 @@
 
 With this MCP server, your coding agent no longer has to guess what your site does on an iPhone. It opens the page in Safari there, sees the bug, fixes it and sees that the fix worked.
 
-![The same checkout page three times. In Chrome at iPhone size it looks fine. In Safari on iPhone the pay button is cut off. After a one-line fix it is visible.](docs/images/iphone-toolbar-bug.png)
+[![A checkout page works in Chrome, but in Safari on iPhone the pay button is cut off. An agent sees it, changes 100vh to 100dvh, taps the button and sees that the payment works.](https://raw.githubusercontent.com/HayoDev/safari-devtools-mcp/main/docs/images/promo.webp)](https://github.com/HayoDev/safari-devtools-mcp/blob/main/docs/images/promo.mp4)
 
 > It works in Chrome. Check in Safari on this Mac and on the iPhone 17 simulator that a customer can pay, and fix what is broken.
 
@@ -24,6 +24,8 @@ claude mcp add safari-devtools -- npx -y safari-devtools-mcp@latest
 First [turn on remote automation in Safari](#safari-setup). For other clients, see [Getting started](#getting-started).
 
 ## Why safari-devtools-mcp?
+
+![The same checkout page three times. In Chrome at iPhone size it looks fine. In Safari on iPhone the pay button is cut off. After a one-line fix it is visible.](docs/images/iphone-toolbar-bug.png)
 
 - **Real iPhone and iPad Safari**: resizing a desktop browser does not show Safari's toolbar, safe areas or touch behavior. Your agent switches between the Mac, simulators and a connected device in one session
 - **Sees inside web components and iframes**: snapshots, clicks and typing work in open shadow DOM and same-origin iframes
