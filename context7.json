@@ -1,0 +1,6 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Safari DevTools MCP",
+  "description": "An MCP server for macOS that lets coding agents inspect, control and debug pages in Safari on the Mac, in the iOS Simulator, and on an iPhone or iPad connected with a USB cable. Its tools follow the names of chrome-devtools-mcp.",
+  "folders": ["skills", "examples"]
+}
