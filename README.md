@@ -64,6 +64,8 @@ Or run `safaridriver --enable`, which asks for your password.
 
 ## Getting started
 
+First [turn on remote automation in Safari](#safari-setup), or the server cannot open a page. Then add the server to your client.
+
 Standard MCP config:
 
 ```json
@@ -98,14 +100,16 @@ Add the standard config to `~/Library/Application Support/Claude/claude_desktop_
 <details>
 <summary>Cursor</summary>
 
-Add the standard config to your Cursor MCP settings.
+Add the standard config to `~/.cursor/mcp.json`, or to `.cursor/mcp.json` in your project.
 
 </details>
 
 <details>
 <summary>VS Code</summary>
 
-Add the standard config to `.vscode/mcp.json`.
+Add the standard config to `.mcp.json` in your project, or to `~/.copilot/mcp-config.json` for all projects.
+
+Older versions read `.vscode/mcp.json` instead, where `mcpServers` has to be called `servers`.
 
 </details>
 
@@ -122,7 +126,7 @@ copilot mcp add safari-devtools -- npx -y safari-devtools-mcp@latest
 <summary>Gemini CLI</summary>
 
 ```bash
-gemini mcp add safari-devtools -- npx -y safari-devtools-mcp@latest
+gemini mcp add --scope user safari-devtools npx -- -y safari-devtools-mcp@latest
 ```
 
 Or add the standard config to your `~/.gemini/settings.json`.
@@ -132,14 +136,16 @@ Or add the standard config to your `~/.gemini/settings.json`.
 <details>
 <summary>Gemini Code Assist</summary>
 
-Add the standard config to your `.gemini/settings.json` in the project root.
+In VS Code, add the standard config to `~/.gemini/settings.json`. In IntelliJ, add it to `mcp.json` in the configuration directory of the IDE.
 
 </details>
 
 <details>
 <summary>JetBrains AI Assistant & Junie</summary>
 
-Add the standard config to your `.junie/mcp.json` in the project root.
+For AI Assistant, add the standard config under Settings > Tools > AI Assistant > Model Context Protocol (MCP).
+
+For Junie, add the standard config to `.junie/mcp/mcp.json` in your project, or to `~/.junie/mcp/mcp.json` for all projects.
 
 </details>
 
@@ -156,16 +162,9 @@ Or copy the standard config JSON above before opening the command — Raycast wi
 </details>
 
 <details>
-<summary>Visual Studio</summary>
-
-Add the standard config to your `.vs/mcp.json` in the solution root.
-
-</details>
-
-<details>
 <summary>Warp</summary>
 
-Add the standard config to your Warp MCP settings file at `~/.warp/mcp.json`.
+Add the standard config to your Warp MCP settings file at `~/.warp/.mcp.json`.
 
 </details>
 
